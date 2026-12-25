@@ -2,6 +2,8 @@
 
 A scroll film for a barber, set in his own shop. **Scrolling moves time.** Stop and the rain hangs in the air, scroll up and everything runs backwards.
 
+**[Watch it live](https://barber-4d.vercel.app)**
+
 ![The shop at night](docs/street.jpg)
 
 | | |
