@@ -1,7 +1,7 @@
 import { CHAPTERS } from '../story';
 
 /** Seconds each chapter lasts when the film plays on its own. */
-const SECONDS = [6, 7, 10, 13, 17, 10] as const;
+const SECONDS = [6, 7, 10, 13, 17, 13] as const;
 const END = 6.02;
 const clamp = (x: number): number => Math.min(1, Math.max(0, x));
 

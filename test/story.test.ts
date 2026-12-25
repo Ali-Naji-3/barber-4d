@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FRESH, PHASE, STROKES, dayFadeIsGone, sideLength, stroke } from '../src/hair/model';
 import { CUTS, SHOTS, shoot } from '../src/film/shots';
 import { CRAWL, CHAPTERS, chairApartAt, clipperApartAt, cutAt, doorAt, paceOf, portraitAt, timeStep } from '../src/story';
+import { rainAt, snipAt } from '../src/ui/sound';
 import { fadeWord, orderText, weekWord } from '../src/ui/studio';
 import { Vector3 } from 'three';
 
@@ -57,5 +58,14 @@ describe('order', () => {
     expect([0, 0.5, 1].map(fadeWord)).toEqual(['واطي', 'وسط', 'عالي']);
     expect([0, 7, 14, 21, 56].map(weekWord)).toEqual(['يوم القصّة', 'بعد أسبوع', 'بعد أسبوعين', 'بعد 3 أسابيع', 'بعد 8 أسابيع']);
     expect(orderText({ fade: 1, top: 60, beard: 0, days: 0 }, 'أسود')).toContain('الفيد: عالي\nطول الشعر من فوق: 6.0 سم\nاللحية: حلاقة كاملة');
+  });
+});
+
+describe('sound', () => {
+  it('keeps some rain in every chapter', () => { for (let f = 0; f <= 7; f += 0.1) expect(rainAt(f)).toBeGreaterThan(0); });
+  it('snips eight times, and only while the scissors are out', () => {
+    const [from, to] = PHASE.top, heard = new Set(Array.from({ length: 400 }, (_, i) => snipAt((i / 400) * 1.06)));
+    expect([...heard].sort((a, b) => a - b)).toEqual([-1, 0, 1, 2, 3, 4, 5, 6, 7]);
+    expect([snipAt(from - 0.001), snipAt(to)]).toEqual([-1, -1]);
   });
 });

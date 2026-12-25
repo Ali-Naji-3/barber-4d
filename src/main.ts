@@ -102,6 +102,7 @@ async function start(): Promise<void> {
     const paceNow = Math.max(-1, Math.min(1, ((f - before) * SECONDS_PER_CHAPTER) / dt / 1.2));
     rate += ((jump ? 0 : paceNow) - rate) * (1 - Math.exp(-dt * 7));
     body.classList.toggle('free', target >= 5.9);
+    body.classList.toggle('drawn', f > 5.6 && f < 5.97);
     clock(f, rate, dt); sound(f, rate);
     if (spin.from === null) { spin.at += spin.speed * dt; spin.speed *= Math.exp(-dt * 3); }
     const end = sections.at(-1)?.getBoundingClientRect();
@@ -110,7 +111,7 @@ async function start(): Promise<void> {
     const w = canvas.clientWidth, h = innerHeight, wide = w >= 900;
     const cap = captions[Math.min(captions.length - 1, Math.floor(f))], capTop = cap?.getBoundingClientRect().top ?? h;
     const aimX = wide ? w * 0.36 : w / 2;
-    const aimY = wide ? h * 0.5 : f >= 5.95 ? h * 0.27 : Math.max(h * 0.32, Math.min(capTop, h * 0.8) * 0.5);
+    const aimY = wide ? h * (f >= 5 && f < 6 ? 0.43 : 0.5) : f >= 5.95 ? h * 0.27 : Math.max(h * 0.32, Math.min(capTop, h * 0.8) * 0.5);
     const ease = frame.x === 0 ? 1 : 1 - Math.exp(-dt * 4);
     frame.x += (aimX - frame.x) * ease; frame.y += (aimY - frame.y) * ease;
     const follow = 1 - Math.exp(-dt * 3);

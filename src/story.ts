@@ -11,7 +11,7 @@ export const chairApartAt = (f: number): number => smooth(f, 2.02, 2.42) * (1 - 
 export const clipperApartAt = (f: number): number => smooth(f, 3.36, 3.58) * (1 - smooth(f, 3.74, 3.92));
 /** Past 1 the cut is finished and the last pieces are still falling. */
 export const cutAt = (f: number): number => (f >= 6 ? 2 : span(f, 4.04, 4.93) * 1.06);
-export const portraitAt = (f: number): number => span(f, 5.02, 5.8);
+export const portraitAt = (f: number): number => span(f, 5.02, 5.66);
 
 /** Weather time gained while the film moves, and the crawl that is left when it stops. */
 export const SECONDS_PER_CHAPTER = 9, CRAWL = 0.012;
