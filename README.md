@@ -1,4 +1,4 @@
-# Ahmad Touz: الوقت على إيدك
+# Ahmad Touza: الوقت على إيدك
 
 A scroll film for a barber, set in his own shop. **Scrolling moves time.** Stop and the rain hangs in the air, scroll up and everything runs backwards.
 
