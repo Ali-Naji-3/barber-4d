@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-/** Sizes of public/data/head.bin. The mesh is baked from the CC0 MakeHuman base mesh. */
+/** Sizes of src/data/head.bin. The mesh is baked from the CC0 MakeHuman base mesh. */
 const VERTICES = 13391, TRIANGLES = 26138;
 const MIN = [-1.84909, 6.35003, -0.53874] as const, MAX = [1.84909, 9.26796, 1.75882] as const;
 
@@ -8,12 +8,6 @@ export interface HeadMesh {
   readonly geometry: T.BufferGeometry;
   /** Per vertex: ambient light, scalp, height up the side, beard, brow, lips. */
   readonly zones: Uint8Array;
-}
-
-export async function fetchBytes(url: string): Promise<ArrayBuffer> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return response.arrayBuffer();
 }
 
 export function readHead(data: ArrayBuffer): HeadMesh {

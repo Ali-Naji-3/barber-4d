@@ -9,7 +9,8 @@ export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 export const span = (x: number, a: number, b: number): number => clamp((x - a) / (b - a));
 export const smooth = (x: number, a: number, b: number): number => { const t = span(x, a, b); return t * t * (3 - 2 * t); };
 
-export const box = (w: number, h: number, d: number, r = 0.01, s = 3): T.BufferGeometry =>
+/** Small bevels get fewer slices. Nobody can count them, and the shop has hundreds of boxes. */
+export const box = (w: number, h: number, d: number, r = 0.01, s = r > 0.015 ? 3 : r > 0.008 ? 2 : 1): T.BufferGeometry =>
   r > 0 ? new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new T.BoxGeometry(w, h, d);
 export const cyl = (r: number, h: number, seg = 32, top = r): T.BufferGeometry => new T.CylinderGeometry(top, r, h, seg);
 export const ball = (r: number, seg = 24): T.BufferGeometry => new T.SphereGeometry(r, seg, Math.ceil(seg * 0.7));
@@ -53,6 +54,19 @@ export class Model {
     this.parts.clear();
     return this.group;
   }
+}
+
+/** The same thing with its parts welded together, for what never moves apart. */
+export function still(source: T.Object3D): T.Group {
+  const m = new Model(), away = new T.Matrix4();
+  source.updateMatrixWorld(true);
+  away.copy(source.matrixWorld).invert();
+  source.traverse((part) => {
+    if (!(part instanceof T.Mesh)) return;
+    if (part instanceof T.InstancedMesh || Array.isArray(part.material)) throw new Error('Only plain meshes can be welded');
+    m.add((part.geometry as T.BufferGeometry).clone().applyMatrix4(new T.Matrix4().multiplyMatrices(away, part.matrixWorld)), part.material);
+  });
+  return m.build();
 }
 
 /** Many copies of one shape. `place` runs once per copy. */

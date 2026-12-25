@@ -3,14 +3,14 @@ import '@fontsource/aref-ruqaa/latin-700.css';
 import '@fontsource-variable/readex-pro';
 import './style.css';
 import type { Film } from './film/film';
-import { LOGO } from './film/logo';
 import { CUTS } from './film/shots';
 import { SHOP } from './shop';
 import { CHAPTERS, SECONDS_PER_CHAPTER, timeStep } from './story';
 import { createClock } from './ui/clock';
 import { byId } from './ui/dom';
+import { type Gate, createGate } from './ui/gate';
 import { Scroll } from './ui/scroll';
-import { createSound } from './ui/sound';
+import { type Sound, createSound } from './ui/sound';
 import { createStudio } from './ui/studio';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,11 +20,6 @@ const sections = CHAPTERS.map((name) => {
   if (!found) throw new Error(`No section for chapter ${name}`);
   return found;
 });
-
-function drawLogo(): void {
-  const path = LOGO.map((points) => `M${points.map(([x, y]) => `${(x * 100).toFixed(1)} ${(-y * 100).toFixed(1)}`).join('L')}Z`).join('');
-  for (const node of document.querySelectorAll('.mark path')) node.setAttribute('d', path);
-}
 
 function showDetails(): void {
   const list = byId('details', HTMLElement);
@@ -37,20 +32,29 @@ function showDetails(): void {
   if (SHOP.instagram) add(`@${SHOP.instagram}`, `https://www.instagram.com/${SHOP.instagram}/`);
 }
 
-async function loadFilm(): Promise<Film | null> {
+async function loadFilm(progress: (done: number) => void): Promise<Film | null> {
   try {
     const { Film } = await import('./film/film');
-    return await Film.open(canvas);
+    progress(0.1);
+    return await Film.open(canvas, (done) => progress(0.1 + 0.9 * done));
   } catch (error) {
     console.error(error);
-    byId('loading', HTMLElement).textContent = 'هالمتصفّح ما قدر يشغّل الـ3D. فيك تختار قصّتك وتبعتها عادي.';
-    body.classList.add('flat');
     return null;
   }
 }
 
-async function start(): Promise<void> {
-  drawLogo();
+/** How long a finished film waits for the sound. On a bad connection the sound joins later. */
+const PATIENCE = 8000;
+async function loadAll(gate: Gate, sound: Sound): Promise<Film | null> {
+  const film = gate.part(70), audio = gate.part(24), text = gate.part(6);
+  const heard = sound.load().then(() => audio(1)).catch((error: unknown) => { console.error(error); });
+  const written = document.fonts.ready.then(() => text(1));
+  const seen = await loadFilm(film);
+  if (seen) await Promise.race([Promise.all([heard, written]), new Promise((done) => { setTimeout(done, PATIENCE); })]);
+  return seen;
+}
+
+async function start(gate: Gate): Promise<void> {
   showDetails();
   const toggle = byId('toggle', HTMLButtonElement);
   const scroll = new Scroll(sections, (playing) => {
@@ -61,7 +65,8 @@ async function start(): Promise<void> {
   const clock = createClock(scroll), sound = createSound(byId('sound', HTMLButtonElement));
   byId('play', HTMLButtonElement).addEventListener('click', () => { sound.start(); scroll.play(); });
 
-  const film = await loadFilm();
+  const film = await loadAll(gate, sound);
+  if (!film) gate.fail('هالمتصفّح ما قدر يشغّل الـ3D. فيك تختار قصّتك وتبعتها عادي.');
   if (film) byId('strands', HTMLElement).textContent = film.strands.toLocaleString('en-US');
   const studio = createStudio({ onLook: (look) => film?.setLook(look), tick: () => sound.cue('tick'), photo: film ? () => film.photo() : null });
   const resize = (): void => { scroll.measure(); film?.resize(); };
@@ -116,10 +121,15 @@ async function start(): Promise<void> {
     veil.style.opacity = String(calm ? 0 : Math.max(0, ...CUTS.map((c) => 1 - Math.abs(f - c) / 0.035)));
     film.render({ f, dt, tau, rate, turn: spin.at }, frame, look);
   };
-  requestAnimationFrame((t) => { last = t; loop(t); body.classList.add('ready'); });
+  if (film) {
+    if (await gate.open()) sound.start(); else sound.stayQuiet();
+    body.classList.add('ready');
+  }
+  requestAnimationFrame((t) => { last = t; loop(t); });
 }
 
-start().catch((error: unknown) => {
+const gate = createGate();
+start(gate).catch((error: unknown) => {
   console.error(error);
-  byId('loading', HTMLElement).textContent = 'صار في مشكلة بالتحميل. اعمل Reload وجرّب مرة تانية.';
+  gate.fail('صار في مشكلة بالتحميل. اعمل Reload وجرّب مرة تانية.');
 });

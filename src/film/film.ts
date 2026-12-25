@@ -5,10 +5,12 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { fetchBytes } from '../hair/head';
+import { fetchBytes } from '../bytes';
+import headUrl from '../data/head.bin?url';
+import portraitUrl from '../data/portrait.bin?url';
 import { chairApartAt, clipperApartAt, cutAt, doorAt, portraitAt } from '../story';
 import { buildChair } from './chair';
-import { Model, box, clamp, lerp, roomLight, smooth, v } from './kit';
+import { Model, box, clamp, lerp, roomLight, smooth, still, v } from './kit';
 import { buildPortrait } from './portrait';
 import { buildRain } from './rain';
 import { type Mirror, buildGround, buildWallMirrors } from './reflections';
@@ -64,9 +66,11 @@ export class Film {
   private readonly eye = v(0, 0, 0);
   private readonly aim = v(0, 0, 0);
   private readonly studioEnv: T.Texture;
-  private readonly shopEnv: T.Texture;
+  private shopEnv: T.Texture;
   private slowFrames = 0;
   private quality = 1;
+  /** Film time and turn of the chair that the shadows were last drawn for. */
+  private shadowsAt = { f: -1, turn: 0 };
 
   private constructor(private readonly canvas: HTMLCanvasElement, renderer: T.WebGLRenderer, parts: ReturnType<typeof setTheStage>, portrait: ReturnType<typeof buildPortrait>, private readonly sitter: Sitter, small: boolean) {
     this.renderer = renderer;
@@ -103,7 +107,7 @@ export class Film {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.finish);
-    this.shopEnv = this.photographRoom();
+    this.shopEnv = this.studioEnv;
     this.resize();
   }
 
@@ -113,28 +117,59 @@ export class Film {
     shop.room.visible = shop.street.visible = true;
     for (const o of hidden) o.visible = false;
     this.light(2, true, false, false);
+    this.renderer.shadowMap.needsUpdate = true;
     const pmrem = new T.PMREMGenerator(renderer), texture = pmrem.fromScene(scene, 0, 0.05, 30, { size: 256, position: v(-1.2, 1.25, -3.6) }).texture;
     pmrem.dispose();
     for (const o of hidden) o.visible = true;
     return texture;
   }
 
-  static async open(canvas: HTMLCanvasElement): Promise<Film> {
+  static async open(canvas: HTMLCanvasElement, progress: (done: number) => void): Promise<Film> {
+    const files = Promise.all([fetchBytes(headUrl), fetchBytes(portraitUrl)]);
     const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 4) < 4;
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.toneMapping = T.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.2;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    const [head, strokes] = await files;
+    progress(0.3); await breath();
     const parts = setTheStage(small);
-    const [portrait, sitter] = await Promise.all([
-      fetchBytes('/data/portrait.bin').then(buildPortrait),
-      seatSitter(small, HAIR_LIGHT, parts.hand, parts.handScissors, parts.handComb),
-    ]);
-    const film = new Film(canvas, renderer, parts, portrait, sitter, small);
-    // Compiles every material up front, so no chapter stutters the first time it appears.
-    await renderer.compileAsync(film.scene, film.camera);
+    progress(0.45); await breath();
+    const film = new Film(canvas, renderer, parts, buildPortrait(strokes), seatSitter(head, small, HAIR_LIGHT, parts.hand, parts.handScissors, parts.handComb), small);
+    progress(0.6); await breath();
+    await film.rehearse((done) => progress(0.6 + 0.4 * done));
     return film;
+  }
+
+  /** Does everything slow behind the opening screen, so no chapter stutters the first time it appears. */
+  private async rehearse(progress: (done: number) => void): Promise<void> {
+    const { renderer, scene, camera, canvas } = this;
+    // A program is built for the target it draws to, so ask for the one the film uses and not for the screen.
+    renderer.setRenderTarget(this.composer.renderTarget1);
+    const compiled = renderer.compileAsync(scene, camera);
+    renderer.setRenderTarget(null);
+    await compiled;
+    progress(0.4); await breath();
+    this.shopEnv = this.photographRoom();
+    // Drawing each scene once sends its shapes and pictures to the graphics card.
+    const shots = [0.3, 1.4, 2.5, 3.5, 4.3, 4.75, 4.95, 5.6, 6.5], frame = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
+    const draw = (f: number): void => this.render({ f, dt: 0, tau: 0, rate: 0, turn: 0 }, frame, { x: 0, y: 0 });
+    for (const [i, f] of shots.entries()) { draw(f); progress(0.45 + (0.5 * (i + 1)) / shots.length); await breath(); }
+    // Then time a heavy one, so a slow device starts at a size it can keep up with.
+    const gl = renderer.getContext(), pixel = new Uint8Array(4);
+    let best = Infinity;
+    for (let i = 0; i < 3 && (i < 1 || best > 20); i++) {
+      const start = performance.now();
+      draw(1.4);
+      // Reading a pixel back waits for the graphics card to finish.
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      best = Math.min(best, performance.now() - start);
+    }
+    if (best > 20) this.lowerQuality(best > 40 ? 0.5 : 0.25);
+    draw(0);
+    progress(1);
   }
 
   get strands(): number { return this.sitter.strands; }
@@ -149,7 +184,8 @@ export class Film {
   resize(): void {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
-    const ratio = Math.min(devicePixelRatio, 2) * this.quality;
+    // Below three quarters of a pixel, edges turn into steps.
+    const ratio = Math.max(Math.min(devicePixelRatio, 0.75), Math.min(devicePixelRatio, 2) * this.quality);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(ratio);
@@ -204,6 +240,9 @@ export class Film {
     if (tools) this.showTools(f, tau);
     if (portrait) this.portrait.update(portraitAt(f), tau);
     this.light(f, inShop, seated, tools);
+    // When time stands still so do the shadows, and drawing them again would only warm up the phone.
+    const { shadowsAt } = this, turned = this.chair.group.rotation.y;
+    if (Math.abs(f - shadowsAt.f) > 1e-5 || Math.abs(turned - shadowsAt.turn) > 1e-5) { this.renderer.shadowMap.needsUpdate = true; this.shadowsAt = { f, turn: turned }; }
     if (this.finish.uniforms.uSeed) this.finish.uniforms.uSeed.value = (performance.now() / 41) % 17;
     this.composer.render(dt);
   }
@@ -249,13 +288,18 @@ export class Film {
     this.slowFrames = clamp(this.slowFrames + (dt > 1 / 32 ? 1 : -0.6), 0, 60);
     if (this.slowFrames < 60 || this.quality <= 0.5) return;
     this.slowFrames = 0;
-    this.quality -= 0.25;
+    this.lowerQuality(0.25);
+  }
+  private lowerQuality(by: number): void {
+    this.quality = Math.max(0.5, this.quality - by);
     if (this.quality <= 0.5) this.bloom.enabled = false;
     this.resize();
   }
 }
 
 const UP = v(0, 1, 0);
+/** Lets the page draw between two slow steps. */
+const breath = (): Promise<void> => new Promise((done) => { setTimeout(done); });
 // A sharp highlight on chrome can pass what a half-float pixel can hold, and one such pixel turns the glow and the reflections black.
 T.ShaderChunk.opaque_fragment = `outgoingLight = min(outgoingLight, vec3(24.));\n${T.ShaderChunk.opaque_fragment}`;
 /** Hair has its own light model, so these copy the seated scene's lamps. */
@@ -267,9 +311,11 @@ const HAIR_LIGHT = {
 
 function setTheStage(small: boolean) {
   const s = surfaces(), chair = buildChair(s);
+  // Nobody takes these three apart, so each is one mesh per material and not thirty small ones.
+  const whole = still(chair.group);
   const others = STATIONS.flatMap((_, i) => {
     if (i === HERO) return [];
-    const copy = chair.group.clone(true); copy.position.copy(chairAt(i)); copy.rotation.y = -Math.PI / 2 + (i === 0 ? 0.35 : i === 2 ? -0.2 : 0.1);
+    const copy = whole.clone(); copy.position.copy(chairAt(i)); copy.rotation.y = -Math.PI / 2 + (i === 0 ? 0.35 : i === 2 ? -0.2 : 0.1);
     return [copy];
   });
   const glow = new Model();

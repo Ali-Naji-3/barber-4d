@@ -2,7 +2,7 @@
 
   npm pack @audio-samples/piano-velocity4 @audio-samples/piano-velocity6 @audio-samples/piano-velocity8
   (unpack them as <dir>/v4, <dir>/v6 and <dir>/v8)
-  python3 tools/music.py <dir> public/data/music.mp3
+  python3 tools/music.py <dir> src/data/music.mp3
 
 Needs numpy, scipy and ffmpeg. Samples: Salamander Grand Piano by Alexander Holm, CC BY 3.0.
 """
@@ -104,4 +104,4 @@ mix = np.tanh(mix * 1.05) / 1.05
 print('rms by part', *(f'{20 * np.log10(np.sqrt((p ** 2).mean()) + 1e-9):.1f}' for p in (piano, strings)), 'peak', round(abs(mix).max(), 2), 'loop', LENGTH / RATE)
 roll = round(ROLL * RATE)
 whole = np.concatenate([mix[-roll:], mix, mix[:roll]]).astype(np.float32)
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', '-', '-c:a', 'libmp3lame', '-b:a', '112k', '-metadata', 'title=Ahmad Touza', OUT], input=whole.tobytes(), check=True)
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', '-', '-ar', '32000', '-c:a', 'libmp3lame', '-b:a', '80k', '-metadata', 'title=Ahmad Touza', OUT], input=whole.tobytes(), check=True)

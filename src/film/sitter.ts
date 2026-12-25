@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { fetchBytes, readHead, type HeadMesh } from '../hair/head';
+import { readHead, type HeadMesh } from '../hair/head';
 import { applyStyle, buildClippings, buildHair, hairUniforms, type HairUniforms, type Lights, plantRoots, skinMaterial } from '../hair/hair';
 import { FRESH, PHASE, STROKES, stroke, type Style } from '../hair/model';
 import { clamp, grain, lerp, smooth, span, tube, v } from './kit';
@@ -84,8 +84,8 @@ export interface Sitter {
   showTools: (on: boolean) => void;
 }
 
-export async function seatSitter(small: boolean, lights: Lights, clipper: Clipper, scissors: Scissors, comb: T.Object3D): Promise<Sitter> {
-  const head = readHead(await fetchBytes('/data/head.bin')), group = new T.Group();
+export function seatSitter(data: ArrayBuffer, small: boolean, lights: Lights, clipper: Clipper, scissors: Scissors, comb: T.Object3D): Sitter {
+  const head = readHead(data), group = new T.Group();
   const u: HairUniforms = hairUniforms(), pores = grain(256, 2600, [1, 3], 3);
   pores.repeat.set(2, 2);
   u.uWidth.value = small ? 1.5 : 1;

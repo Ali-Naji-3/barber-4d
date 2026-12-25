@@ -1,3 +1,6 @@
+import { fetchBytes } from '../bytes';
+import musicUrl from '../data/music.mp3?url';
+import soundsUrl from '../data/sounds.mp3?url';
 import { type Cue, type Loop, loopsAt, stepsAt } from '../film/cues';
 import where from './sounds.json';
 
@@ -72,54 +75,61 @@ function mix(ctx: AudioContext): Mix {
   };
 }
 
-async function load(ctx: AudioContext, name: string): Promise<AudioBuffer> {
-  const answer = await fetch(`${import.meta.env.BASE_URL}data/${name}`);
-  if (!answer.ok) throw new Error(`${name} answered ${answer.status}`);
-  return ctx.decodeAudioData(await answer.arrayBuffer());
-}
+/** An offline context can decode before the visitor has touched the page. A real one would be blocked. */
+const decode = async (url: string): Promise<AudioBuffer> => new OfflineAudioContext(1, 1, 44_100).decodeAudioData(await fetchBytes(url));
 
 export interface Sound {
   readonly update: (f: number, rate: number) => void;
+  /** Fetches and decodes everything. Rejects when that fails, and pressing the button tries again. */
+  readonly load: () => Promise<void>;
   /** Turns the sound on, unless the visitor has already turned it off. */
   readonly start: () => void;
+  /** The visitor asked for silence, so only the button turns the sound on. */
+  readonly stayQuiet: () => void;
   readonly cue: (name: Any, pitch?: number) => void;
 }
 
-/** Music and sounds. They are fetched only when somebody asks to hear them. */
 export function createSound(button: HTMLButtonElement): Sound {
-  let context: AudioContext | null = null, sound: Mix | null = null, on = false, chosen = false, state: 'none' | 'loading' | 'ready' = 'none';
+  let context: AudioContext | null = null, sound: Mix | null = null, on = false, chosen = false, files: Promise<readonly [AudioBuffer, AudioBuffer]> | null = null;
   const show = (next: boolean): void => {
     on = next;
     button.setAttribute('aria-pressed', String(on));
     if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto';
   };
+  const load = (): Promise<readonly [AudioBuffer, AudioBuffer]> => {
+    files ??= Promise.all([decode(musicUrl), decode(soundsUrl)]).catch((error: unknown) => { files = null; throw error; });
+    return files;
+  };
   const failed = (error: unknown): void => { console.error(error); show(false); button.title = 'الصوت ما اشتغل. جرّب كمان مرة.'; };
   const wake = (): void => { if (context && context.state !== 'running') context.resume().catch(failed); };
   const turn = (next: boolean): void => {
     show(next);
-    context ??= new AudioContext();
-    sound ??= mix(context);
-    const ctx = context, mixed = sound;
     if (!next) {
-      mixed.fade(0, 0.4);
-      setTimeout(() => { if (!on) void ctx.suspend(); }, 700);
+      const ctx = context;
+      sound?.fade(0, 0.4);
+      setTimeout(() => { if (!on) void ctx?.suspend(); }, 700);
       return;
     }
+    context ??= new AudioContext();
+    const ctx = context;
     wake();
-    if (state === 'ready') mixed.fade(1, 0.8);
-    if (state !== 'none') return;
-    state = 'loading'; button.setAttribute('aria-busy', 'true');
-    Promise.all([load(ctx, 'music.mp3'), load(ctx, 'sounds.mp3')]).then(([music, sounds]) => {
-      state = 'ready'; mixed.playMusic(music); mixed.playSounds(sounds); mixed.fade(on ? 1 : 0, 2);
-    }).catch((error: unknown) => { state = 'none'; failed(error); }).finally(() => button.removeAttribute('aria-busy'));
+    if (sound) { sound.fade(1, 0.8); return; }
+    button.setAttribute('aria-busy', 'true');
+    load().then(([music, sounds]) => {
+      if (sound) return;
+      sound = mix(ctx);
+      sound.playMusic(music); sound.playSounds(sounds); sound.fade(on ? 1 : 0, 2);
+    }).catch(failed).finally(() => button.removeAttribute('aria-busy'));
   };
   button.addEventListener('click', () => { chosen = true; turn(!on); });
   // Phones stop the sound when the page is left or a call comes in, and it needs waking after that.
   document.addEventListener('visibilitychange', () => { if (document.hidden) void context?.suspend(); else if (on) wake(); });
   addEventListener('touchend', () => { if (on) wake(); }, { passive: true });
   return {
+    load: async () => { await load(); },
     update: (f, rate) => { if (context?.state === 'running') sound?.update(f, rate); },
     start: () => { if (!on && !chosen) turn(true); },
+    stayQuiet: () => { chosen = true; },
     cue: (name, pitch) => { if (on && context?.state === 'running') sound?.cue(name, pitch); },
   };
 }

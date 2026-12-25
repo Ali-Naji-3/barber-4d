@@ -26,8 +26,9 @@ A scroll film for a barber, set in his own shop. **Scrolling moves time.** Stop 
 - **The haircut has one definition.** [`src/hair/model.ts`](src/hair/model.ts) holds the lengths, the order of the cut and hair growth. The vertex shader, the skin shading and the page all read from it.
 - **Light.** The LED strips light every surface as lines, not points ([`src/film/surfaces.ts`](src/film/surfaces.ts)). The finished room is photographed once at start-up, and chrome and leather reflect that picture.
 - **Mirrors and wet ground** are real reflections, rendered again each frame. One reflection never draws the inside of another.
-- **Sound** has two layers: a one-minute piano loop behind, and in front of it the sounds of whatever is on screen, from the bell on the door to the clipper. [`src/film/cues.ts`](src/film/cues.ts) maps film time to sound, so they run backwards too. The files are fetched only when somebody asks to hear them.
-- **Slow devices** get fewer hairs and smaller reflections. The resolution drops if frames take too long.
+- **Sound** has two layers: a one-minute piano loop behind, and in front of it the sounds of whatever is on screen, from the bell on the door to the clipper. [`src/film/cues.ts`](src/film/cues.ts) maps film time to sound, so they run backwards too. Both are ready before the opening screen lets anybody in.
+- **Opening screen.** The sign lights up while every file downloads at once. Behind it the film builds its shaders, draws each scene once and times itself, so nothing stutters later. The tap that opens the door also lets the browser play sound.
+- **Slow devices** get fewer hairs and smaller reflections. They start at a lower resolution, and it drops again if frames take too long.
 
 The shop, chair and tools are built in code. The portrait and the head are baked data files.
 

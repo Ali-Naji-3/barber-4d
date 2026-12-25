@@ -1,6 +1,6 @@
 """Renders every foreground sound of the film into one file, and writes where each one sits.
 
-  python3 tools/sounds.py public/data/sounds.mp3 src/ui/sounds.json
+  python3 tools/sounds.py src/data/sounds.mp3 src/ui/sounds.json
 
 Needs numpy, scipy and ffmpeg. Everything here is made from scratch. Nothing is sampled.
 """
