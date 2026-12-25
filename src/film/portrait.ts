@@ -4,7 +4,7 @@ import { randomFrom } from './random';
 const BYTES = 10, ASPECT = 840 / 830, HIGH = 2.5;
 
 /** The barber's portrait, drawn with strokes of hair that rise from the floor. */
-export function buildPortrait(data: ArrayBuffer): { mesh: T.Mesh; count: number; update: (amount: number, time: number) => void } {
+export function buildPortrait(data: ArrayBuffer): { mesh: T.Mesh; update: (amount: number, time: number) => void } {
   if (data.byteLength % BYTES) throw new Error(`portrait.bin has ${data.byteLength} bytes, which is not a whole number of strokes`);
   const count = data.byteLength / BYTES, view = new DataView(data), rnd = randomFrom(5);
   const home = new Float32Array(count * 4), look = new Float32Array(count * 4), tint = new Uint8Array(count * 4), rest = new Float32Array(count * 4);
@@ -50,5 +50,5 @@ export function buildPortrait(data: ArrayBuffer): { mesh: T.Mesh; count: number;
       void main(){ if (abs(vAt.y) > 1.02 - pow(abs(vAt.x), 6.)) discard; gl_FragColor = vec4(vColor.rgb * (.94 + .08 * vAt.y), 1.); }`,
   }));
   mesh.frustumCulled = false;
-  return { mesh, count, update: (amount, time) => { uAmount.value = amount; uTime.value = time; } };
+  return { mesh, update: (amount, time) => { uAmount.value = amount; uTime.value = time; } };
 }

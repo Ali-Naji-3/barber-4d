@@ -62,10 +62,7 @@ async function start(): Promise<void> {
   const clock = createClock(scroll), sound = createSound(byId('sound', HTMLButtonElement));
 
   const film = await loadFilm();
-  if (film) {
-    byId('strands', HTMLElement).textContent = film.strands.toLocaleString('en-US');
-    byId('strokes', HTMLElement).textContent = film.strokes.toLocaleString('en-US');
-  }
+  if (film) byId('strands', HTMLElement).textContent = film.strands.toLocaleString('en-US');
   const studio = createStudio((style, hair) => film?.setStyle(style, hair));
   const resize = (): void => { scroll.measure(); film?.resize(); };
   addEventListener('resize', resize);

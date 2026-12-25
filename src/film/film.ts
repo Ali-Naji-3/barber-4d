@@ -41,7 +41,6 @@ const FINISH = {
 };
 
 export class Film {
-  readonly strokes: number;
   private readonly renderer: T.WebGLRenderer;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
@@ -74,7 +73,7 @@ export class Film {
     this.renderer = renderer;
     this.shop = parts.shop; this.chair = parts.chair; this.rain = parts.rain;
     this.clipper = parts.show; this.scissors = parts.scissors; this.razor = parts.razor; this.comb = parts.comb;
-    this.portrait = portrait; this.strokes = portrait.count;
+    this.portrait = portrait;
     this.studioEnv = this.scene.environment = roomLight(renderer);
     this.scene.background = new T.Color('#050404');
     const { scene } = this;
