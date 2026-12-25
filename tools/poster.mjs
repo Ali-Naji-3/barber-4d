@@ -16,7 +16,7 @@ await Promise.all([['wide', 1600, 900], ['tall', 780, 1690]].map(async ([name, w
   const url = await page.evaluate(async () => {
     const { Film } = await import('/src/film/film.ts');
     await Promise.all([document.fonts.load('700 40px "Aref Ruqaa"', 'الوقت'), document.fonts.load('300 17px "Readex Pro Variable"', 'الوقت')]);
-    const canvas = document.getElementById('view'), film = await Film.open(canvas, () => {}), w = canvas.clientWidth, h = canvas.clientHeight;
+    const canvas = document.getElementById('view'), film = await Film.open(canvas), w = canvas.clientWidth, h = canvas.clientHeight;
     film.quality = 1; film.bloom.enabled = true; film.resize();
     const top = document.querySelector('.cap').getBoundingClientRect().top;
     // The same framing as in src/main.ts.

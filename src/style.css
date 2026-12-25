@@ -27,20 +27,20 @@ b { font-weight: 600; color: var(--amber); font-variant-numeric: tabular-nums; }
 body:not(.ready) { overflow: hidden; }
 #loading { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; text-align: center; background: radial-gradient(circle at 50% 42%, #1c110a, var(--night) 62%); transition: opacity 1s, visibility 1s; }
 .ready #loading { opacity: 0; visibility: hidden; }
-#sign { --at: 0%; --edge: calc(28% + var(--at) * .5); position: relative; width: min(46vw, 210px); transition: transform 1s cubic-bezier(.3, 0, .1, 1); }
+#sign { position: relative; width: min(46vw, 210px); transition: transform 1s cubic-bezier(.3, 0, .1, 1); }
 #sign .mark { display: block; width: 100%; }
 #sign > .mark { fill: #3a2a1c; filter: none; }
-/* The light comes in from the right, the way the name is written. The two slides cancel out, so only the edge moves. */
-#sign .light { position: absolute; inset: -40px; overflow: hidden; transform: translateX(calc(100% - var(--edge))); transition: transform .7s cubic-bezier(.2, .6, .2, 1); }
-#sign .light div { padding: 40px; transform: translateX(calc(var(--edge) - 100%)); transition: inherit; }
-.lit #sign { --edge: 100%; animation: neon 1.1s 1; }
+/* The light comes in from the right, the way the name is written. The two slides cancel out, so only the edge moves. It needs no script, so it starts with the first paint. */
+#sign .light { position: absolute; inset: -40px; overflow: hidden; animation: edge .9s cubic-bezier(.3, 0, .2, 1) both; }
+#sign .light div { padding: 40px; animation: hold .9s cubic-bezier(.3, 0, .2, 1) both; }
+@keyframes edge { from { transform: translateX(100%); } }
+@keyframes hold { from { transform: translateX(-100%); } }
 #doors:focus { outline: none; }
 .ready #sign { transform: scale(1.25); }
-#percent { color: var(--soft); font-variant-numeric: tabular-nums; min-height: 112px; }
-#doors { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 112px; animation: arrive .7s both; }
+#doors { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 112px; transition: opacity .35s; }
+#doors[inert] { opacity: 0; }
 #quiet { min-height: 44px; padding: 4px 18px; background: none; border: 0; color: var(--soft); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--line); }
 #quiet:hover { color: var(--ink); }
-@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
 .flat #loading { opacity: 1; visibility: visible; inset: 78px 24px auto; z-index: 3; padding: 8px 16px; border-radius: 3px; background: rgb(5 4 4 / .82); color: var(--ink); }
 .mark { fill: #ffe9cc; filter: drop-shadow(0 0 3px #ff9a35) drop-shadow(0 0 14px #ff8a20); overflow: visible; }
 @keyframes neon { 0%, 18%, 22%, 62%, 100% { opacity: 1 } 20%, 64% { opacity: .35 } }
@@ -189,3 +189,4 @@ footer .rights { display: inline-flex; align-items: center; min-height: 44px; co
 @media (max-width: 480px) { .go .btn { flex: 1; padding-inline: 12px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { animation: none !important; transition: none !important; } }
 @media (max-width: 899px) and (min-height: 830px) { .room .hint { display: block; } }
+#speed { position: fixed; inset: 76px 8px auto auto; pointer-events: none; z-index: 9; padding: 10px 14px; border-radius: 4px; background: rgb(0 0 0 / .85); color: #fff; font: 12px/1.6 ui-monospace, monospace; }

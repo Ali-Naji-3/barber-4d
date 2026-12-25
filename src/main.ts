@@ -34,17 +34,17 @@ function showDetails(): void {
   if (SHOP.instagram) add(`@${SHOP.instagram}`, `https://www.instagram.com/${SHOP.instagram}/`);
 }
 
-/** No visitor waits longer than this for the opening screen. The poster stands in until the film is there. */
-const PATIENCE = 2500;
-const wait = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, Math.max(0, ms)); });
+/** Resolves once what is on the page now has been drawn. */
+const painted = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => { setTimeout(done); }); });
 
-async function openFilm(progress: (done: number) => void, sound: Sound): Promise<Film | null> {
+async function openFilm(sound: Sound): Promise<Film | null> {
   try {
+    // The doors come first. Building the film may only start once they are on screen.
+    await painted();
     const { Film } = await import('./film/film');
     // The music comes right behind the code, and joins in when it is ready.
     sound.load().catch((error: unknown) => { console.error(error); });
-    progress(0.3);
-    return await Film.open(canvas, (done) => progress(0.3 + 0.7 * done));
+    return await Film.open(canvas);
   } catch (error) {
     console.error(error);
     return null;
@@ -121,28 +121,30 @@ async function start(): Promise<void> {
     look.x += (pointer.x - look.x) * follow; look.y += (pointer.y - look.y) * follow;
     veil.style.opacity = String(calm ? 0 : Math.max(0, ...CUTS.map((c) => 1 - Math.abs(f - c) / 0.035)));
     film.render({ f, dt, tau, rate, turn: spin.at }, frame, look);
-    body.classList.add('film');
+    if (!body.classList.contains('film')) { body.classList.add('film'); performance.mark('film on screen'); }
   };
-  const seen = gate.part(70), read = gate.part(30);
-  const opening = openFilm(seen, sound).then((opened) => {
+  const inside = gate.open();
+  performance.mark('doors open');
+  openFilm(sound).then((opened) => {
     if (!opened) { gate.fail('هالمتصفّح ما قدر يشغّل الـ3D. فيك تختار قصّتك وتبعتها عادي.'); return; }
     if (wanted) opened.setLook(wanted);
     opened.resize();
     film = opened;
-    opened.loadRest().then(() => { byId('save', HTMLButtonElement).hidden = false; }).catch((error: unknown) => {
+    opened.loadRest().then(() => { byId('save', HTMLButtonElement).hidden = false; performance.mark('everything here'); }).catch((error: unknown) => {
       console.error(error);
       soon.textContent = 'هالمشهد ما قدر ينزل. اعمل Reload وجرّب مرة تانية.';
     });
-  });
-  await Promise.all([Promise.race([opening, wait(PATIENCE - performance.now())]), document.fonts.ready.then(() => read(1))]);
-  if (!body.classList.contains('flat')) {
-    if (await gate.open()) sound.start(); else sound.stayQuiet();
-    body.classList.add('ready');
-  }
+  }).catch(broken);
+  // The poster is the first shot, so the visitor can come in before the film is there.
+  if (await inside) sound.start(); else sound.stayQuiet();
+  body.classList.add('ready');
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 
-start().catch((error: unknown) => {
+function broken(error: unknown): void {
   console.error(error);
   gate.fail('صار في مشكلة بالتحميل. اعمل Reload وجرّب مرة تانية.');
-});
+}
+
+if (new URLSearchParams(location.search).has('speed')) import('./ui/speed').then(({ showSpeed }) => { showSpeed(); }).catch(broken);
+start().catch(broken);

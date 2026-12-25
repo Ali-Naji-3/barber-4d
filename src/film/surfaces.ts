@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { drawing, grain, lamp, mat } from './kit';
+import { drawing, grain, lamp, mat, rest } from './kit';
 import { randomFrom } from './random';
 
 /** Every LED line in the shop, from a to b. The materials are lit by these as real strips, not as points. */
@@ -84,42 +84,52 @@ const marble = (seed: number, base: string, vein: string): T.CanvasTexture => {
   });
 };
 
-/** Every material in the shop, made once. */
-export function surfaces() {
-  const stone = grain(256, 1800, [1, 9], 9), brushed = grain(128, 900, [1, 2], 2), hide = grain(512, 9000, [2, 5], 5), plaster = grain(256, 1200, [1, 5], 14);
+/**
+ * Every material in the shop, made once. A phone spends most of its start building shaders, and each mix of features
+ * is another one: so the big materials come in two kinds, with a picture or with a relief, and not in ten.
+ */
+export async function surfaces() {
+  const stone = grain(256, 1800, [1, 9], 9); await rest();
+  const brushed = grain(128, 900, [1, 2], 2); await rest();
+  const hide = grain(512, 9000, [2, 5], 5); await rest();
+  const plaster = grain(256, 1200, [1, 5], 14); await rest();
+  const plain = drawing(1, 1, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 1, 1); });
   hide.repeat.set(3, 3); stone.repeat.set(1.5, 1.5); brushed.repeat.set(1, 14);
-  const ribWood = streaks(3, '#8c8078', '#2a211c', 160), walnut = streaks(8, '#7a4a2a', '#2a1409', 240);
+  const ribWood = streaks(3, '#8c8078', '#2a211c', 160), walnut = streaks(8, '#7a4a2a', '#2a1409', 240); await rest();
+  const veins = marble(21, '#141211', '#b9a88f'); await rest();
   const s = {
     rib: strips(mat('#3a302a', 0.48, 0, { map: ribWood })),
     dark: strips(mat('#1b1815', 0.62, 0, { bumpMap: plaster, bumpScale: 0.6 })),
-    ceiling: strips(mat('#4a3f36', 0.9)),
-    steel: strips(mat('#17171a', 0.34, 0.6)),
+    ceiling: strips(mat('#4a3f36', 0.9, 0, { map: plain })),
+    steel: strips(mat('#17171a', 0.34, 0.6, { map: plain })),
     stone: strips(mat('#54463a', 0.9, 0, { bumpMap: stone, bumpScale: 2.5 })),
-    counter: strips(mat('#ffffff', 0.13, 0, { map: marble(21, '#141211', '#b9a88f') })),
+    counter: strips(mat('#ffffff', 0.13, 0, { map: veins })),
     drawer: strips(mat('#6d5c4e', 0.42, 0, { map: walnut })),
     wood: strips(mat('#ffffff', 0.45, 0, { map: walnut })),
     chrome: mat('#dcdee1', 0.07, 1),
-    satin: mat('#a9adb3', 0.32, 1, { bumpMap: brushed, bumpScale: 0.12 }),
+    satin: strips(mat('#a9adb3', 0.32, 1, { bumpMap: brushed, bumpScale: 0.12 })),
     brass: mat('#c98f45', 0.24, 1),
     copper: mat('#d0703c', 0.3, 1),
-    leather: strips(new T.MeshPhysicalMaterial({ color: '#2b1c14', roughness: 0.4, bumpMap: hide, bumpScale: 1.6, specularIntensity: 0.75, sheen: 0.12, sheenRoughness: 0.5, sheenColor: new T.Color('#a87850') })),
+    leather: strips(mat('#2d1e16', 0.43, 0, { bumpMap: hide, bumpScale: 1.6 })),
     seam: mat('#8a6236', 0.7),
-    black: strips(mat('#101012', 0.3, 0.1)),
+    black: strips(mat('#101012', 0.3, 0.1, { map: plain })),
     rubber: mat('#0b0b0b', 0.85),
     towel: strips(mat('#e9e2d8', 1, 0, { bumpMap: plaster, bumpScale: 3 })),
-    ceramic: strips(mat('#f1ede6', 0.12)),
-    blue: new T.MeshPhysicalMaterial({ color: '#0a4fb0', roughness: 0.05, transparent: true, opacity: 0.8, emissive: '#06306b', emissiveIntensity: 0.25 }),
+    ceramic: strips(mat('#f1ede6', 0.12, 0, { map: plain })),
+    blue: mat('#0a4fb0', 0.05, 0, { transparent: true, opacity: 0.8, emissive: '#06306b', emissiveIntensity: 0.25, side: T.DoubleSide, forceSinglePass: true }),
     leaf: strips(mat('#2c4a22', 0.55, 0, { side: T.DoubleSide })),
     strip: lamp('#ffb872', 1.55),
     bulb: lamp('#ffe6c4', 2.4),
+    /** For what has its own picture or its own tint. */
+    plain,
   };
   return s;
 }
-export type Surfaces = ReturnType<typeof surfaces>;
+export type Surfaces = Awaited<ReturnType<typeof surfaces>>;
 
 /** Glass that catches light without hiding what is behind it. */
-export const glass = (color = '#ffffff', opacity = 0.08): T.MeshPhysicalMaterial =>
-  new T.MeshPhysicalMaterial({ color, roughness: 0.03, metalness: 0, transparent: true, opacity, envMapIntensity: 1.6, depthWrite: false, side: T.DoubleSide });
+export const glass = (color = '#ffffff', opacity = 0.08): T.MeshStandardMaterial =>
+  mat(color, 0.03, 0, { transparent: true, opacity, envMapIntensity: 1.6, depthWrite: false, side: T.DoubleSide, forceSinglePass: true });
 
 interface Padding { readonly round?: number; readonly channels?: number; readonly across?: boolean; readonly puff?: number; readonly wrap?: number; readonly groove?: number }
 /** An upholstered cushion: rounded, filled, stitched into channels and, if asked, curved around the sitter. The padded face is +z. */

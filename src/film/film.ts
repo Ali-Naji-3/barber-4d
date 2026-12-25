@@ -10,7 +10,7 @@ import headUrl from '../data/head.bin?url';
 import portraitUrl from '../data/portrait.bin?url';
 import { chairApartAt, clipperApartAt, cutAt, doorAt, portraitAt } from '../story';
 import { buildChair } from './chair';
-import { Model, box, clamp, lerp, roomLight, smooth, still, v } from './kit';
+import { Model, box, breath, clamp, lerp, rest, roomLight, smooth, still, v } from './kit';
 import { buildPortrait } from './portrait';
 import { buildRain } from './rain';
 import { type Mirror, buildGround, buildWallMirrors } from './reflections';
@@ -63,6 +63,8 @@ export class Film {
   private look: Look | null = null;
   /** Shots still to be drawn once, out of sight, so their shapes are on the graphics card before anybody gets there. */
   private readonly unseen: number[] = [];
+  /** On their way while the shop is being built. */
+  private readonly files = Promise.all([fetchBytes(headUrl), fetchBytes(portraitUrl)]);
   private readonly ground: Mirror;
   private readonly wall: Mirror;
   private readonly eye = v(0, 0, 0);
@@ -120,7 +122,7 @@ export class Film {
   }
 
   /** Builds the shop and nothing else, which is all the first three chapters need. */
-  static async open(canvas: HTMLCanvasElement, progress: (done: number) => void): Promise<Film> {
+  static async open(canvas: HTMLCanvasElement): Promise<Film> {
     const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 4) < 4;
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -128,33 +130,30 @@ export class Film {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    const s = surfaces();
-    progress(0.1); await breath();
-    const chairs = setChairs(s);
-    progress(0.2); await breath();
-    const shop = buildShop(s, (list) => mergeGeometries(list));
-    progress(0.35); await breath();
+    // Asking whether each program built well holds the page up every time, so only ask while working on them.
+    renderer.debug.checkShaderErrors = import.meta.env.DEV;
+    await breath();
+    const s = await surfaces(), chairs = await setChairs(s), shop = await buildShop(s, (list) => mergeGeometries(list));
+    await breath();
     const film = new Film(canvas, renderer, s, { ...chairs, shop, rain: buildRain(small ? 1500 : 3200) }, small);
     await film.compile(film.scene);
-    progress(0.8); await breath();
     film.shopEnv = film.photographRoom();
     await film.drawn();
-    progress(0.9);
     await film.matchDevice();
-    progress(1);
     return film;
   }
 
   /** Brings in the rest while the visitor is already watching: the tools, the portrait and the man in the chair. */
   async loadRest(): Promise<void> {
-    const files = Promise.all([fetchBytes(headUrl), fetchBytes(portraitUrl)]), { surfaces: s, small, scene } = this;
-    // Taking it slowly keeps the page smooth: one piece of work, then a frame.
+    const { surfaces: s, small, scene } = this;
+    // Taking it slowly keeps the page smooth: one piece of work, then a frame. The first picture goes before all of it.
     await frame();
+    this.unseen.push(1.4);
     const bench = layBench(s);
     await this.compile(bench.group);
     scene.add(bench.group); this.bench = bench; this.unseen.push(3.5);
 
-    const [head, strokes] = await files;
+    const [head, strokes] = await this.files;
     await frame();
     const portrait = buildPortrait(strokes);
     portrait.mesh.position.set(0, PORTRAIT_Y, 0);
@@ -174,12 +173,13 @@ export class Film {
 
   /** Builds the programs that something needs, without holding up the page. */
   private async compile(what: T.Object3D): Promise<void> {
-    const { renderer, scene, camera } = this;
+    const { renderer, scene, camera } = this, meshes: T.Object3D[] = [];
     // A program is built for the target it draws to, so ask for the one the film uses and not for the screen.
-    renderer.setRenderTarget(this.composer.renderTarget1);
-    const compiled = renderer.compileAsync(what, camera, scene);
-    renderer.setRenderTarget(null);
-    await compiled;
+    const forFilm = <R>(ask: () => R): R => { renderer.setRenderTarget(this.composer.renderTarget1); try { return ask(); } finally { renderer.setRenderTarget(null); } };
+    what.traverse((part) => { if (part instanceof T.Mesh) meshes.push(part); });
+    // Start them one by one, so a phone isn't handed all of them at once, and wait for the lot.
+    for (const mesh of meshes) { forFilm(() => renderer.compile(mesh, camera, scene)); await rest(); }
+    await forFilm(() => renderer.compileAsync(what, camera, scene));
     // Where a browser can't build in the background, asking for the uniforms is what waits. So ask for one at a time.
     for (const program of renderer.info.programs ?? []) {
       if (this.built.has(program)) continue;
@@ -206,19 +206,19 @@ export class Film {
     gl.deleteSync(fence);
   }
 
-  /** Times a heavy shot, so a slow device starts at a size it can keep up with. */
+  /** Times the first shot, so a slow device starts at a size it can keep up with. */
   private async matchDevice(): Promise<void> {
     const middle = { x: this.canvas.clientWidth / 2, y: this.canvas.clientHeight / 2 };
-    const time = async (f: number): Promise<number> => {
+    const time = async (): Promise<number> => {
       const start = performance.now();
-      this.draw({ f, dt: 0, tau: 0, rate: 0, turn: 0 }, middle, { x: 0, y: 0 });
+      this.draw({ f: 0, dt: 0, tau: 0, rate: 0, turn: 0 }, middle, { x: 0, y: 0 });
       await this.drawn();
       return performance.now() - start;
     };
-    // The first two also send the shop's shapes and pictures to the graphics card, so they don't count.
-    await time(0); await time(1.4);
-    const spent = await time(1.4);
-    if (spent > 24) this.lowerQuality(spent > 45 ? 0.5 : 0.25);
+    // The first one also sends the shapes and pictures to the graphics card, so it doesn't count.
+    await time();
+    const spent = await time();
+    if (spent > 20) this.lowerQuality(spent > 38 ? 0.5 : 0.25);
   }
 
   setLook(look: Look): void { this.look = look; this.sitter?.style(look); }
@@ -354,8 +354,6 @@ export class Film {
 }
 
 const UP = v(0, 1, 0);
-/** Lets the page draw between two slow steps. */
-const breath = (): Promise<void> => new Promise((done) => { setTimeout(done); });
 /** Waits until a frame has been drawn. Stops while the page is in the background. */
 const frame = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => { setTimeout(done); }); });
 // A sharp highlight on chrome can pass what a half-float pixel can hold, and one such pixel turns the glow and the reflections black.
@@ -367,13 +365,14 @@ const HAIR_LIGHT = {
   ambient: { value: new T.Color(0.09, 0.062, 0.042) },
 };
 
-type Chairs = ReturnType<typeof setChairs>;
+type Chairs = Awaited<ReturnType<typeof setChairs>>;
 type Stage = Chairs & { readonly shop: Shop; readonly rain: ReturnType<typeof buildRain> };
 type Bench = ReturnType<typeof layBench>;
 type Portrait = ReturnType<typeof buildPortrait>;
 
-function setChairs(s: Surfaces) {
-  const chair = buildChair(s);
+async function setChairs(s: Surfaces) {
+  const chair = await buildChair(s);
+  await rest();
   // Nobody takes these three apart, so each is one mesh per material and not thirty small ones.
   const whole = still(chair.group);
   const others = STATIONS.flatMap((_, i) => {

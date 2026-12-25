@@ -9,9 +9,26 @@ export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t
 export const span = (x: number, a: number, b: number): number => clamp((x - a) / (b - a));
 export const smooth = (x: number, a: number, b: number): number => { const t = span(x, a, b); return t * t * (3 - 2 * t); };
 
+/** Lets the page draw, and answer a tap, between two slow steps. */
+export const breath = (): Promise<void> => new Promise((done) => { setTimeout(done); });
+let rested = 0;
+/** Takes a breath when the page has been held up for longer than half a frame. Cheap enough to call between any two steps. */
+export async function rest(): Promise<void> {
+  if (performance.now() - rested < 8) return;
+  await breath();
+  rested = performance.now();
+}
+
 /** Small bevels get fewer slices. Nobody can count them, and the shop has hundreds of boxes. */
-export const box = (w: number, h: number, d: number, r = 0.01, s = r > 0.015 ? 3 : r > 0.008 ? 2 : 1): T.BufferGeometry =>
-  r > 0 ? new RoundedBoxGeometry(w, h, d, s, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new T.BoxGeometry(w, h, d);
+export function box(w: number, h: number, d: number, r = 0.01): T.BufferGeometry {
+  // The shop repeats the same few boxes for every station, so each is worked out once. Model.add() copies what it is given.
+  const key = `${w} ${h} ${d} ${r}`, known = boxes.get(key);
+  if (known) return known;
+  const made = r > 0 ? new RoundedBoxGeometry(w, h, d, r > 0.015 ? 3 : r > 0.008 ? 2 : 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new T.BoxGeometry(w, h, d);
+  boxes.set(key, made);
+  return made;
+}
+const boxes = new Map<string, T.BufferGeometry>();
 export const cyl = (r: number, h: number, seg = 32, top = r): T.BufferGeometry => new T.CylinderGeometry(top, r, h, seg);
 export const ball = (r: number, seg = 24): T.BufferGeometry => new T.SphereGeometry(r, seg, Math.ceil(seg * 0.7));
 export const lathe = (points: ReadonlyArray<readonly [number, number]>, seg = 48): T.BufferGeometry =>
@@ -77,7 +94,8 @@ export function many(geo: T.BufferGeometry, material: T.Material, count: number,
     const tint = place(dummy, i);
     dummy.updateMatrix();
     mesh.setMatrixAt(i, dummy.matrix);
-    if (tint !== undefined) mesh.setColorAt(i, color.set(tint));
+    // White changes nothing, but it lets copies with and without a tint share one program.
+    mesh.setColorAt(i, color.set(tint ?? '#fff'));
   }
   mesh.castShadow = cast; mesh.receiveShadow = true;
   mesh.computeBoundingSphere();
