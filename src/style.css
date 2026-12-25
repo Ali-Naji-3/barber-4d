@@ -49,7 +49,7 @@ section { min-height: var(--h); padding: 0 clamp(18px, 5vw, 80px); }
 .btn, .room, footer a { pointer-events: auto; }
 
 /* Under his picture, once the hair has finished drawing it. */
-.cap .motto { position: fixed; inset: auto auto 84px 36vw; translate: -50%; max-width: none; white-space: nowrap; font: 700 clamp(1.8rem, 3.3vw, 3.4rem)/1.5 var(--head); color: var(--ink); text-shadow: 0 2px 18px #000, 0 0 6px #000; opacity: 0; transition: opacity .7s; }
+.cap .motto { position: fixed; inset: auto auto 84px 36vw; translate: -50%; max-width: none; white-space: nowrap; font: 700 clamp(2.2rem, 4.2vw, 4.2rem)/1.5 var(--head); color: var(--ink); text-shadow: 0 2px 18px #000, 0 0 6px #000; opacity: 0; transition: opacity .7s; }
 .motto span + span { color: var(--amber); }
 .drawn .motto { opacity: 1; }
 
@@ -109,7 +109,7 @@ footer a { color: var(--amber); }
   .shade { background: linear-gradient(to top, rgb(5 4 4 / .94) 14%, rgb(5 4 4 / .74) 34%, transparent 60%), linear-gradient(to bottom, rgb(5 4 4 / .5), transparent 14%); }
   .cap, .cap.hero { width: auto; max-width: 560px; justify-content: flex-end; gap: 10px; padding-block: 90px 104px; }
   .cap > p { font-size: 1.0625rem; }
-  .cap .motto { position: static; translate: none; white-space: normal; font-size: clamp(1.75rem, 8vw, 2.5rem); line-height: 1.4; }
+  .cap .motto { position: static; translate: none; white-space: normal; font-size: clamp(2.1rem, 10vw, 3rem); line-height: 1.4; }
   .motto span { display: block; }
   .cap.room { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; align-content: end; padding-block: 46svh 20px; }
   .room > :is(h2, fieldset, .time, .go, #note) { grid-column: 1 / -1; }
