@@ -15,7 +15,7 @@ export class Scroll {
     if (sections.length !== CHAPTERS.length) throw new Error('Every chapter needs one section');
     this.measure();
     for (const type of ['wheel', 'touchstart', 'pointerdown'] as const) {
-      addEventListener(type, (e) => { if (!(e.target instanceof Element && e.target.closest('#toggle, #play, #sound'))) this.stop(); }, { passive: true });
+      addEventListener(type, (e) => { if (type === 'wheel' || !(e.target instanceof Element && e.target.closest('#toggle, #play, #sound'))) this.stop(); }, { passive: true });
     }
     addEventListener('keydown', (e) => { if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', 'Escape', 'Tab'].includes(e.key)) this.stop(); });
   }
