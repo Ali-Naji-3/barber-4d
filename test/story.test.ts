@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { FRESH, PHASE, STROKES, dayFadeIsGone, sideLength, stroke } from '../src/hair/model';
 import { CUTS, SHOTS, shoot } from '../src/film/shots';
 import { CRAWL, CHAPTERS, chairApartAt, clipperApartAt, cutAt, doorAt, paceOf, portraitAt, timeStep } from '../src/story';
-import { rainAt, snipAt } from '../src/ui/sound';
-import { fadeWord, orderText, weekWord } from '../src/ui/studio';
+import { loopsAt, snipAt, stepsAt } from '../src/film/cues';
+import { PRESETS, fadeWord, orderText, weekWord } from '../src/ui/order';
+import where from '../src/ui/sounds.json';
 import { Vector3 } from 'three';
 
 describe('time', () => {
@@ -57,15 +58,39 @@ describe('order', () => {
   it('writes the choices in words', () => {
     expect([0, 0.5, 1].map(fadeWord)).toEqual(['واطي', 'وسط', 'عالي']);
     expect([0, 7, 14, 21, 56].map(weekWord)).toEqual(['يوم القصّة', 'بعد أسبوع', 'بعد أسبوعين', 'بعد 3 أسابيع', 'بعد 8 أسابيع']);
-    expect(orderText({ fade: 1, top: 60, beard: 0, days: 0 }, 'أسود')).toContain('الفيد: عالي\nطول الشعر من فوق: 6.0 سم\nاللحية: حلاقة كاملة');
+const text = orderText({ ...FRESH, fade: 1, top: 60, beard: 0, texture: 'sleek', comb: 'side' }, 'أسود', ' خفيف من ورا ');
+    expect(text).toContain('الفيد: عالي\nفوق: 6.0 سم\nالجوانب: 1.3 سم\nاللحية: حلاقة كاملة\nالشعر: كرياتين أملس\nالتسريحة: عجنب\nاللون: أسود\nملاحظة: خفيف من ورا');
+    expect(orderText(FRESH, 'أسود', '  ')).not.toContain('ملاحظة');
+  });
+  it('starts from the first ready-made style, which is the haircut in the film', () => {
+    const { days: _, ...first } = FRESH;
+    expect(PRESETS[0]?.style).toEqual(first);
   });
 });
 
 describe('sound', () => {
-  it('keeps some rain in every chapter', () => { for (let f = 0; f <= 7; f += 0.1) expect(rainAt(f)).toBeGreaterThan(0); });
+  const at = Array.from({ length: 7001 }, (_, i) => i / 1000), loud = (f: number): number => Math.max(...Object.values(loopsAt(f)));
   it('snips eight times, and only while the scissors are out', () => {
-    const [from, to] = PHASE.top, heard = new Set(Array.from({ length: 400 }, (_, i) => snipAt((i / 400) * 1.06)));
-    expect([...heard].sort((a, b) => a - b)).toEqual([-1, 0, 1, 2, 3, 4, 5, 6, 7]);
-    expect([snipAt(from - 0.001), snipAt(to)]).toEqual([-1, -1]);
+    expect([...new Set(at.map((t) => snipAt(t / 7)))].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect([snipAt(PHASE.top[0] - 0.001), snipAt(PHASE.top[1])]).toEqual([0, 0]);
+  });
+  it('gives every chapter up to the portrait a sound of its own', () => {
+    for (let chapter = 0; chapter < 6; chapter++) {
+      const inside = at.filter((f) => f >= chapter && f < chapter + 1);
+      const cues = new Set(inside.map((f) => JSON.stringify(stepsAt(f)))).size;
+      expect(cues > 1 || inside.some((f) => loud(f) > 0.05), `chapter ${chapter}`).toBe(true);
+    }
+  });
+  it('is quiet behind the controls at the end', () => { expect(loud(6.5)).toBe(0); });
+  it('runs the clipper only on the sides, and the trimmer only on the beard', () => {
+    for (const f of at.filter((x) => x >= 4 && x < 5)) {
+      const l = loopsAt(f), t = cutAt(f);
+      if (l.clipper > 0) expect(t).toBeLessThan(PHASE.sides[1]);
+      if (l.trimmer > 0) expect(t).toBeGreaterThanOrEqual(PHASE.beard[0]);
+    }
+  });
+  it('knows where every sound sits in the file', () => {
+    expect(Object.keys(where.loops).sort()).toEqual(Object.keys(loopsAt(0)).sort());
+    expect(Object.keys(where.cues).sort()).toEqual([...Object.keys(stepsAt(0)), 'tick'].sort());
   });
 });

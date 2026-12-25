@@ -1,75 +1,125 @@
-import { PHASE, stroke } from '../hair/model';
-import { cutAt } from '../story';
+import { type Cue, type Loop, loopsAt, stepsAt } from '../film/cues';
+import where from './sounds.json';
 
 /** Safari only. 'playback' keeps the page audible when an iPhone is on silent, the way a video is. */
 declare global { interface Navigator { readonly audioSession?: { type: 'auto' | 'playback' } } }
 
-const SNIPS = 8;
-/** How much of the rain is heard at film position f: all of it in the street, less behind the glass. */
-export const rainAt = (f: number): number => (f < 1.3 ? 1 : f < 3 ? 0.42 : 0.3);
-/** Which snip of the scissors t falls in, or -1 while they are away. */
-export const snipAt = (t: number): number => { const [from, to] = PHASE.top; return t < from || t >= to ? -1 : Math.floor(((t - from) / (to - from)) * SNIPS); };
+/** Where the loop sits inside music.mp3. tools/music.py writes the file with the same numbers. */
+const MUSIC_START = 0.5, MUSIC_SECONDS = (64 * 60) / 63;
+type Any = Cue | 'tick';
+const LOOPS: Readonly<Record<Loop, readonly number[]>> = where.loops, CUES: Readonly<Record<Any, readonly number[]>> = where.cues;
+const LEVEL: Readonly<Record<Any, number>> = { bell: 0.42, hiss: 0.32, part: 0.34, lock: 0.5, click: 0.4, snip: 0.5, drawn: 0.42, tick: 0.3 };
+const names = <K extends string>(o: Readonly<Record<K, unknown>>): K[] => Object.keys(o) as K[];
 
-interface Mix { update: (f: number, rate: number) => void; snip: (after: number) => void }
+interface Mix {
+  update: (f: number, rate: number) => void;
+  fade: (level: number, seconds: number) => void;
+  playMusic: (music: AudioBuffer) => void;
+  playSounds: (sounds: AudioBuffer) => void;
+  cue: (name: Any, pitch?: number) => void;
+}
 
-/** Phone speakers play almost nothing under 400 Hz, so every sound here has its weight above that. */
+/** Two layers: the piano behind, and in front of it whatever the picture shows. */
 function mix(ctx: AudioContext): Mix {
-  const out = ctx.createDynamicsCompressor(); out.threshold.value = -14; out.connect(ctx.destination);
-  const noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), data = noise.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const rain = ctx.createBufferSource(), soft = ctx.createBiquadFilter(), rainGain = ctx.createGain();
-  rain.buffer = noise; rain.loop = true; soft.type = 'bandpass'; soft.frequency.value = 1400; soft.Q.value = 0.35; rainGain.gain.value = 0;
-  rain.connect(soft).connect(rainGain).connect(out); rain.start();
-  const motor = ctx.createOscillator(), buzz = ctx.createBiquadFilter(), dull = ctx.createBiquadFilter(), motorGain = ctx.createGain();
-  motor.type = 'sawtooth'; motor.frequency.value = 100; buzz.type = 'highshelf'; buzz.frequency.value = 700; buzz.gain.value = 12;
-  dull.type = 'lowpass'; dull.frequency.value = 4200; motorGain.gain.value = 0;
-  motor.connect(buzz).connect(dull).connect(motorGain).connect(out); motor.start();
+  const gain = (value: number, to: AudioNode): GainNode => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
+  const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.connect(ctx.destination);
+  const out = gain(0, limit), piano = gain(0.8, out), front = gain(1, out), door = ctx.createBiquadFilter();
+  door.type = 'lowpass'; door.frequency.value = 2200; door.Q.value = 0.3; door.connect(piano);
+  const loops = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode }>();
+  let sounds: AudioBuffer | null = null, steps: Record<Cue, number> | null = null, before = 0;
 
-  const snip = (after: number): void => {
-    const blade = ctx.createBufferSource(), ring = ctx.createBiquadFilter(), gain = ctx.createGain(), at = ctx.currentTime + after;
-    blade.buffer = noise; ring.type = 'bandpass'; ring.frequency.value = 5200; ring.Q.value = 2.2;
-    gain.gain.setValueAtTime(0, at); gain.gain.linearRampToValueAtTime(0.9, at + 0.004); gain.gain.exponentialRampToValueAtTime(0.001, at + 0.09);
-    blade.connect(ring).connect(gain).connect(out); blade.start(at, Math.random() * 2, 0.1);
+  const cue = (name: Any, pitch = 1): void => {
+    const [start, seconds] = CUES[name];
+    if (!sounds || start === undefined || seconds === undefined) return;
+    const source = ctx.createBufferSource();
+    source.buffer = sounds; source.playbackRate.value = pitch * (0.96 + Math.random() * 0.08);
+    source.connect(gain(LEVEL[name], front)); source.start(0, start, seconds);
   };
-  let last = -1;
   return {
-    snip,
+    cue,
+    fade: (to, seconds) => { out.gain.setTargetAtTime(to, ctx.currentTime, seconds / 3); },
+    playMusic: (music) => {
+      const source = ctx.createBufferSource();
+      source.buffer = music; source.loop = true; source.loopStart = MUSIC_START; source.loopEnd = MUSIC_START + MUSIC_SECONDS;
+      source.connect(door); source.start(0, MUSIC_START);
+    },
+    playSounds: (buffer) => {
+      sounds = buffer;
+      for (const name of names(LOOPS)) {
+        const [start = 0, end = 0] = LOOPS[name], source = ctx.createBufferSource(), level = gain(0, front);
+        source.buffer = buffer; source.loop = true; source.loopStart = start; source.loopEnd = end;
+        source.connect(level); source.start(0, start); loops.set(name, { source, gain: level });
+      }
+    },
     update: (f, rate) => {
-      const speed = Math.min(1, Math.abs(rate)), now = ctx.currentTime, t = cutAt(f), seated = f >= 4 && f < 5;
-      const cutting = seated && (stroke(t)?.touching === true || (t > PHASE.beard[0] && t < PHASE.beard[1])), shown = f >= 3.1 && f < 4;
-      rainGain.gain.setTargetAtTime((0.2 + 0.24 * speed) * rainAt(f), now, 0.12);
-      soft.frequency.setTargetAtTime(900 + 1100 * speed, now, 0.12);
-      motorGain.gain.setTargetAtTime(cutting ? 0.05 + 0.06 * speed : shown ? 0.02 + 0.03 * speed : 0, now, 0.05);
-      motor.frequency.setTargetAtTime(48 + 66 * speed, now, 0.1);
-      const at = seated ? snipAt(t) : -1;
-      if (at !== last && at >= 0) snip(0);
-      last = at;
+      const speed = Math.min(1, Math.abs(rate)), now = ctx.currentTime, levels = loopsAt(f), next = stepsAt(f);
+      for (const [name, loop] of loops) {
+        const tool = name === 'clipper' || name === 'trimmer';
+        // A tool slows down with time, and drops in pitch the way a slowed film does.
+        loop.gain.gain.setTargetAtTime(levels[name] * (tool ? 0.5 + 0.5 * speed : name === 'crackle' ? speed : name === 'shimmer' ? 0.35 + 0.65 * speed : 1), now, 0.06);
+        if (tool || name === 'crackle') loop.source.playbackRate.setTargetAtTime(0.55 + 0.45 * speed, now, 0.12);
+      }
+      // A link can skip whole chapters, and that must not set off every sound on the way.
+      if (steps && Math.abs(f - before) < 0.2) {
+        for (const name of names(next)) if (next[name] !== steps[name]) cue(name, name === 'part' ? 0.86 + 0.07 * next.part : name === 'click' ? 0.9 + 0.05 * next.click : 1);
+      }
+      steps = next; before = f;
+      // The piano makes room for a tool. When time stops it stays, as if heard from the next room.
+      const busy = Math.min(1, (levels.clipper + levels.trimmer) * 2.4);
+      door.frequency.setTargetAtTime(2200 * 6 ** speed, now, 0.5);
+      piano.gain.setTargetAtTime((0.8 + 0.15 * speed) * (1 - 0.42 * busy), now, 0.35);
     },
   };
 }
 
-/** Rain, clipper and scissors, made in the browser. Their pitch follows the speed of time. */
-export function createSound(button: HTMLButtonElement): (f: number, rate: number) => void {
-  let context: AudioContext | null = null, sound: Mix | null = null, on = false;
+async function load(ctx: AudioContext, name: string): Promise<AudioBuffer> {
+  const answer = await fetch(`${import.meta.env.BASE_URL}data/${name}`);
+  if (!answer.ok) throw new Error(`${name} answered ${answer.status}`);
+  return ctx.decodeAudioData(await answer.arrayBuffer());
+}
+
+export interface Sound {
+  readonly update: (f: number, rate: number) => void;
+  /** Turns the sound on, unless the visitor has already turned it off. */
+  readonly start: () => void;
+  readonly cue: (name: Any, pitch?: number) => void;
+}
+
+/** Music and sounds. They are fetched only when somebody asks to hear them. */
+export function createSound(button: HTMLButtonElement): Sound {
+  let context: AudioContext | null = null, sound: Mix | null = null, on = false, chosen = false, state: 'none' | 'loading' | 'ready' = 'none';
   const show = (next: boolean): void => {
     on = next;
     button.setAttribute('aria-pressed', String(on));
     if (navigator.audioSession) navigator.audioSession.type = on ? 'playback' : 'auto';
   };
-  const wake = (): void => {
-    if (!context || context.state === 'running') return;
-    context.resume().catch((error: unknown) => { console.error(error); show(false); });
-  };
-  button.addEventListener('click', () => {
-    show(!on);
-    if (!context) { context = new AudioContext(); sound = mix(context); }
-    if (!on) { void context.suspend(); return; }
+  const failed = (error: unknown): void => { console.error(error); show(false); button.title = 'الصوت ما اشتغل. جرّب كمان مرة.'; };
+  const wake = (): void => { if (context && context.state !== 'running') context.resume().catch(failed); };
+  const turn = (next: boolean): void => {
+    show(next);
+    context ??= new AudioContext();
+    sound ??= mix(context);
+    const ctx = context, mixed = sound;
+    if (!next) {
+      mixed.fade(0, 0.4);
+      setTimeout(() => { if (!on) void ctx.suspend(); }, 700);
+      return;
+    }
     wake();
-    // Two snips, so it is clear at once that the sound is on.
-    sound?.snip(0.12); sound?.snip(0.32);
-  });
+    if (state === 'ready') mixed.fade(1, 0.8);
+    if (state !== 'none') return;
+    state = 'loading'; button.setAttribute('aria-busy', 'true');
+    Promise.all([load(ctx, 'music.mp3'), load(ctx, 'sounds.mp3')]).then(([music, sounds]) => {
+      state = 'ready'; mixed.playMusic(music); mixed.playSounds(sounds); mixed.fade(on ? 1 : 0, 2);
+    }).catch((error: unknown) => { state = 'none'; failed(error); }).finally(() => button.removeAttribute('aria-busy'));
+  };
+  button.addEventListener('click', () => { chosen = true; turn(!on); });
   // Phones stop the sound when the page is left or a call comes in, and it needs waking after that.
   document.addEventListener('visibilitychange', () => { if (document.hidden) void context?.suspend(); else if (on) wake(); });
   addEventListener('touchend', () => { if (on) wake(); }, { passive: true });
-  return (f, rate) => { if (context?.state === 'running') sound?.update(f, rate); };
+  return {
+    update: (f, rate) => { if (context?.state === 'running') sound?.update(f, rate); },
+    start: () => { if (!on && !chosen) turn(true); },
+    cue: (name, pitch) => { if (on && context?.state === 'running') sound?.cue(name, pitch); },
+  };
 }

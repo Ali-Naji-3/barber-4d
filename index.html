@@ -59,20 +59,51 @@
     <div class="cap room">
       <h2>هلأ دورك</h2>
       <p class="hint">لفّ الراس بإيدك.</p>
-      <div class="row"><label for="fade">الفيد</label><output for="fade"></output><input type="range" id="fade" min="0" max="1" step="0.01"></div>
-      <div class="row"><label for="topLen">الطول فوق</label><output for="topLen"></output><input type="range" id="topLen" min="15" max="90" step="1"></div>
-      <div class="row"><label for="beard">اللحية</label><output for="beard"></output><input type="range" id="beard" min="0" max="22" step="1"></div>
-      <fieldset><legend>اللون</legend><div id="swatches"></div></fieldset>
-      <div class="row time"><label for="days">الوقت</label><output for="days"></output><input type="range" id="days" min="0" max="56" step="any" value="0"></div>
-      <p id="note" role="status"></p>
-      <p class="go"><button type="button" class="btn line" id="grow">شغّل شهرين</button><a class="btn" id="send" target="_blank" rel="noopener">ابعتها عالواتساب</a></p>
+      <div id="tabs" role="tablist" aria-label="تفاصيل القصّة">
+        <button type="button" role="tab" id="tab-style" aria-controls="pane-style" aria-selected="true">ستايل</button>
+        <button type="button" role="tab" id="tab-hair" aria-controls="pane-hair" aria-selected="false" tabindex="-1">الشعر</button>
+        <button type="button" role="tab" id="tab-color" aria-controls="pane-color" aria-selected="false" tabindex="-1">الألوان</button>
+        <button type="button" role="tab" id="tab-time" aria-controls="pane-time" aria-selected="false" tabindex="-1">الوقت</button>
+        <button type="button" role="tab" id="tab-order" aria-controls="pane-order" aria-selected="false" tabindex="-1">الطلب</button>
+      </div>
+      <div class="panes">
+        <div role="tabpanel" id="pane-style" aria-labelledby="tab-style">
+          <fieldset><legend>بلّش من ستايل جاهز</legend><div class="chips two" id="presets"></div></fieldset>
+          <p class="small">وبعدها غيّر فيه متل ما بدك من "الشعر" و"الألوان".</p>
+        </div>
+        <div role="tabpanel" id="pane-hair" aria-labelledby="tab-hair" hidden>
+          <div class="pair">
+            <div class="row"><label for="fade">الفيد</label><output for="fade"></output><input type="range" id="fade" min="0" max="1" step="0.01"></div>
+            <div class="row"><label for="topLen">فوق</label><output for="topLen"></output><input type="range" id="topLen" min="5" max="140" step="1"></div>
+            <div class="row"><label for="sides">الجوانب</label><output for="sides"></output><input type="range" id="sides" min="2" max="50" step="1"></div>
+            <div class="row"><label for="beard">اللحية</label><output for="beard"></output><input type="range" id="beard" min="0" max="22" step="1"></div>
+          </div>
+          <fieldset><legend>نوع الشعر</legend><div class="chips" id="texture"></div></fieldset>
+          <fieldset><legend>التسريحة</legend><div class="chips" id="comb"></div></fieldset>
+        </div>
+        <div role="tabpanel" id="pane-color" aria-labelledby="tab-color" hidden>
+          <fieldset><legend>لون الشعر</legend><div class="swatches" id="hairs"></div></fieldset>
+          <fieldset><legend>لون البشرة</legend><div class="swatches" id="skins"></div></fieldset>
+        </div>
+        <div role="tabpanel" id="pane-time" aria-labelledby="tab-time" hidden>
+          <div class="row"><label for="days">كيف بتصير القصّة</label><output for="days"></output><input type="range" id="days" min="0" max="56" step="any" value="0"></div>
+          <p id="note" role="status"></p>
+          <button type="button" class="btn line" id="grow">شغّل شهرين</button>
+        </div>
+        <div role="tabpanel" id="pane-order" aria-labelledby="tab-order" hidden>
+          <dl id="summary"></dl>
+          <label for="wish">ملاحظة لأحمد (إذا بدك)</label>
+          <textarea id="wish" rows="2" maxlength="300"></textarea>
+        </div>
+      </div>
+      <p class="go"><button type="button" class="btn line" id="save">احفظ الصورة</button><a class="btn" id="send" target="_blank" rel="noopener">ابعتها عالواتساب</a></p>
     </div>
   </section>
 </main>
 
 <footer>
   <div id="details"></div>
-  <p>المحل والكرسي والعدّة مرسومين بالكود، وصورة الحلاق مرسومة من صورته الحقيقية. الراس اللي عم ينحلق مجسّم عام، مش شخص حقيقي. نموّ الشعر محسوب على معدّل 0.42 ملم باليوم، وبيختلف من شخص لشخص.</p>
+  <p>المحل والكرسي والعدّة مرسومين بالكود، وصورة الحلاق مرسومة من صورته الحقيقية. الراس اللي عم ينحلق مجسّم عام، مش شخص حقيقي. نموّ الشعر محسوب على معدّل 0.42 ملم باليوم، وبيختلف من شخص لشخص. الموسيقى مكتوبة لهالموقع، وصوت البيانو من <a href="https://archive.org/details/SalamanderGrandPianoV3" dir="ltr">Salamander Grand Piano</a> لـAlexander Holm (<a href="https://creativecommons.org/licenses/by/3.0/" dir="ltr">CC BY 3.0</a>).</p>
 </footer>
 
 <div class="clock">

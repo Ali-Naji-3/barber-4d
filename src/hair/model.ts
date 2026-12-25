@@ -6,11 +6,16 @@ export interface Style {
   /** Where the fade starts: 0 is low by the ear, 1 is high by the crown. */
   readonly fade: number;
   readonly top: number;
+  /** The longest hair on the sides, just under the top. */
+  readonly sides: number;
   readonly beard: number;
   /** Days since the visit. */
   readonly days: number;
+  /** Sleek is hair after keratin: straight, flat and glossy. */
+  readonly texture: 'natural' | 'sleek' | 'curly';
+  readonly comb: 'back' | 'side' | 'front';
 }
-export const FRESH: Style = { fade: 0.35, top: 48, beard: 5, days: 0 };
+export const FRESH: Style = { fade: 0.35, top: 48, sides: 13, beard: 5, days: 0, texture: 'natural', comb: 'back' };
 
 /** Hair grows about 1.25 cm a month. */
 export const GROWTH_PER_DAY = 0.42;
@@ -24,7 +29,7 @@ const smooth = (a: number, b: number, x: number): number => { const t = clamp((x
 /** Side length at height h, where 0 is the hairline by the ear and 1 is the top of the side. */
 export function sideLength(style: Style, h: number): number {
   const start = style.fade * 0.5;
-  return 0.35 + 13 * smooth(start, start + 0.5, h) + GROWTH_PER_DAY * style.days;
+  return 0.35 + style.sides * smooth(start, start + 0.5, h) + GROWTH_PER_DAY * style.days;
 }
 
 /** The first day on which the skin fade has filled in enough to need a new visit. */
@@ -43,7 +48,7 @@ export function stroke(t: number): { index: number; up: number; touching: boolea
 
 /** The same rules for the graphics card. */
 export const HAIR_GLSL = /* glsl */ `
-uniform float uCut, uFade, uTop, uBeard, uDays;
+uniform float uCut, uFade, uTop, uSides, uBeard, uDays;
 const vec3 EC = vec3(0., 8.511, .55), ER = vec3(.725, .804, 1.019);
 float n1(float x){ return fract(sin(x * 127.1) * 43758.5453); }
 float topness(vec3 p){ return smoothstep(8.70, 9.0, p.y + .10 * smoothstep(.8, 1.5, p.z)); }
@@ -63,7 +68,7 @@ float lengthAfter(vec3 p, float kind, float h){
   if (kind > 2.5) return 8.;
   if (kind > 1.5) return 6.;
   if (kind > .5) return max(.25, uBeard) + grown * .8;
-  float side = .35 + 13. * smoothstep(uFade * .5, uFade * .5 + .5, h);
+  float side = .35 + uSides * smoothstep(uFade * .5, uFade * .5 + .5, h);
   return mix(side, uTop, topness(p)) + grown;
 }
 float lengthBefore(vec3 p, float kind){

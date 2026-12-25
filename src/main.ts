@@ -57,13 +57,13 @@ async function start(): Promise<void> {
     body.classList.toggle('playing', playing);
     toggle.setAttribute('aria-label', playing ? 'وقّف الفيلم' : 'شغّل الفيلم');
   });
-  byId('play', HTMLButtonElement).addEventListener('click', () => scroll.play());
   toggle.addEventListener('click', () => (scroll.playing ? scroll.stop() : scroll.play()));
   const clock = createClock(scroll), sound = createSound(byId('sound', HTMLButtonElement));
+  byId('play', HTMLButtonElement).addEventListener('click', () => { sound.start(); scroll.play(); });
 
   const film = await loadFilm();
   if (film) byId('strands', HTMLElement).textContent = film.strands.toLocaleString('en-US');
-  const studio = createStudio((style, hair) => film?.setStyle(style, hair));
+  const studio = createStudio({ onLook: (look) => film?.setLook(look), tick: () => sound.cue('tick'), photo: film ? () => film.photo() : null });
   const resize = (): void => { scroll.measure(); film?.resize(); };
   addEventListener('resize', resize);
   new ResizeObserver(resize).observe(byId('top', HTMLElement));
@@ -100,7 +100,7 @@ async function start(): Promise<void> {
     rate += ((jump ? 0 : paceNow) - rate) * (1 - Math.exp(-dt * 7));
     body.classList.toggle('free', target >= 5.9);
     body.classList.toggle('drawn', f > 5.6 && f < 5.97);
-    clock(f, rate, dt); sound(f, rate);
+    clock(f, rate, dt); sound.update(f, rate);
     if (spin.from === null) { spin.at += spin.speed * dt; spin.speed *= Math.exp(-dt * 3); }
     const end = sections.at(-1)?.getBoundingClientRect();
     if (!film || !end || end.bottom < 0) return;

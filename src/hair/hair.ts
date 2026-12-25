@@ -3,13 +3,17 @@ import { FRESH, HAIR_GLSL, type Style } from './model';
 import type { HeadMesh } from './head';
 import { randomFrom } from '../film/random';
 
-export type HairUniforms = Record<'uCut' | 'uFade' | 'uTop' | 'uBeard' | 'uDays' | 'uWidth', T.IUniform<number>> & Record<'uHair', T.IUniform<T.Color>>;
+export type HairUniforms = Record<'uCut' | 'uFade' | 'uTop' | 'uSides' | 'uBeard' | 'uDays' | 'uWidth' | 'uSleek' | 'uCurl' | 'uSide' | 'uFront', T.IUniform<number>> & Record<'uHair', T.IUniform<T.Color>>;
 export const hairUniforms = (): HairUniforms => ({
-  uCut: { value: 0 }, uFade: { value: FRESH.fade }, uTop: { value: FRESH.top }, uBeard: { value: FRESH.beard }, uDays: { value: 0 },
-  uWidth: { value: 1 }, uHair: { value: new T.Color('#120b08') },
+  uCut: { value: 0 }, uFade: { value: FRESH.fade }, uTop: { value: FRESH.top }, uSides: { value: FRESH.sides }, uBeard: { value: FRESH.beard }, uDays: { value: 0 },
+  uSleek: { value: 0 }, uCurl: { value: 0 }, uSide: { value: 0 }, uFront: { value: 0 }, uWidth: { value: 1 }, uHair: { value: new T.Color('#120b08') },
 });
-export function applyStyle(u: HairUniforms, s: Style): void {
-  u.uFade.value = s.fade; u.uTop.value = s.top; u.uBeard.value = s.beard; u.uDays.value = s.days;
+/** Moves the hair towards a style. k is the share of the way to go, so 1 gets there at once. */
+export function applyStyle(u: HairUniforms, s: Style, k: number): void {
+  const go = (to: T.IUniform<number>, value: number): void => { to.value += (value - to.value) * k; };
+  go(u.uFade, s.fade); go(u.uTop, s.top); go(u.uSides, s.sides); go(u.uBeard, s.beard); u.uDays.value = s.days;
+  go(u.uSleek, s.texture === 'sleek' ? 1 : 0); go(u.uCurl, s.texture === 'curly' ? 1 : 0);
+  go(u.uSide, s.comb === 'side' ? 1 : 0); go(u.uFront, s.comb === 'front' ? 1 : 0);
 }
 
 export interface Lights {
@@ -107,6 +111,7 @@ export function plantRoots(head: HeadMesh, wanted: Readonly<Record<'scalp' | 'be
 
 const CURVE = /* glsl */ `
 ${HAIR_GLSL}
+uniform float uSleek, uCurl, uSide, uFront;
 vec3 flat3(vec3 v, vec3 n){ return normalize(v - n * dot(v, n) + 1e-4); }
 /** A point at distance s (dm) along the hair that grows from r. */
 vec3 strand(vec3 r, vec3 n, float kind, float h, float L, float s, float cutK, vec3 wild, float top){
@@ -114,19 +119,25 @@ vec3 strand(vec3 r, vec3 n, float kind, float h, float L, float s, float cutK, v
   if (kind > 2.5) return r + normalize(n + wild * .12) * s + vec3(0., 7., 0.) * s * s;
   if (kind > 1.5) { comb = normalize(flat3(vec3(sign(r.x) * 1., .55 - 1.3 * smoothstep(.22, .56, abs(r.x)), 0.), n) + wild * .2); return r + normalize(comb + n * .18) * s; }
   if (kind > .5) { comb = flat3(vec3(r.x * .25, -1., .25), n); d0 = normalize(n * .75 + comb * .8 + wild * .45); return r + d0 * s + vec3(0., -.45, 0.) * s * s; }
-  // Uncut hair falls away from the crown. Cut hair is brushed up and back.
+  // Uncut hair falls away from the crown. Cut hair is brushed up and back, over a parting, or forward.
   vec3 loose = flat3(r - vec3(.12, 9.27, .28), n);
-  vec3 brushed = flat3(mix(vec3(0., -1., -.5), vec3(.34, .5, -1.), top), n);
-  comb = normalize(mix(loose, brushed, cutK) + wild * mix(.34, .20, cutK));
-  float lift = mix(.42, mix(.62, mix(.45, .95, smoothstep(.7, 1.4, r.z)), top), cutK);
-  d0 = normalize(n * lift + comb * .75);
+  vec3 way = mix(vec3(.34, .5, -1.), vec3(r.x > -.30 ? 1. : -1., .30, -.12), uSide); way = mix(way, vec3(.14, .1, 1.), uFront);
+  vec3 brushed = flat3(mix(vec3(0., -1., -.5), way, top), n);
+  comb = normalize(mix(loose, brushed, cutK) + wild * mix(.34, .20 - .14 * uSleek + .22 * uCurl, cutK));
+  // Long hair on top can't stand, so it gives in to its weight.
+  float droop = mix(.8 * smoothstep(.18, .5, L), smoothstep(.42, .95, L), top), laid = max(max(uSide, uFront) * .55, uSleek * .4);
+  float lift = mix(.42, mix(.62, mix(.45, .95, smoothstep(.7, 1.4, r.z)) * (1. - laid), top), cutK);
+  d0 = normalize(n * lift * (1. - .45 * droop * cutK) + comb * .75);
   turn = mix(.42, mix(.2, .36, top), cutK);
-  vec3 end = normalize(comb + n * mix(.02, .16 * top, cutK) + vec3(0., -1., 0.) * mix(.95, .12, cutK));
+  vec3 end = normalize(comb + n * mix(.02, .16 * top * (1. - laid) * (1. - droop), cutK) + vec3(0., -1., 0.) * mix(.95, .12 + 1.05 * droop + .30 * top * max(uSide, uFront), cutK));
   float w = s < turn ? s * s / (2. * turn) : s - turn * .5;
   vec3 p = r + d0 * s + (end - d0) * w;
   // Slight wave.
-  float wave = s * mix(.05, .10, cutK);
+  float wave = s * mix(.05, .10 * (1. - uSleek), cutK), curl = uCurl * cutK;
   p += (cross(n, comb) * sin(s * 9. + wild.x * 9.) + n * .5 * cos(s * 8. + wild.y * 9.)) * wave;
+  // Curls: each lock winds round its own path, and is shorter for it.
+  float wind = s * 23. + wild.x * 4., wide = min(s * .5, .085) * curl;
+  p = mix(p, r + (p - r) * .74, curl) + (normalize(cross(n, comb)) * sin(wind) + n * (cos(wind) + .5)) * wide;
   // Keep hair outside the skull.
   vec3 q = (p - EC) / ER; float k = length(q), keep = 1.025 + .05 * n1(wild.z + 3.);
   float on = smoothstep(7.75, 8.1, p.y);
@@ -136,7 +147,7 @@ vec3 strand(vec3 r, vec3 n, float kind, float h, float L, float s, float cutK, v
 `;
 
 const LIGHT = /* glsl */ `
-uniform vec3 uHair, uAmbient, uLightDir[3], uLightColor[3];
+uniform vec3 uHair, uAmbient, uLightDir[3], uLightColor[3]; uniform float uSleek;
 vec3 hairLight(vec3 t, vec3 n, vec3 view, float shade, float rnd){
   vec3 base = uHair * (.7 + .7 * rnd), sum = uAmbient * base * shade * 2.;
   for (int i = 0; i < 3; i++) {
@@ -144,19 +155,17 @@ vec3 hairLight(vec3 t, vec3 n, vec3 view, float shade, float rnd){
     float sl = sqrt(max(0., 1. - tl * tl)), sv = sqrt(max(0., 1. - tv * tv));
     float face = smoothstep(-.35, .55, dot(n, l));
     float spec = max(0., sl * sv - tl * tv - .06), spec2 = max(0., sl * sv - tl * tv + .10);
-    sum += uLightColor[i] * face * shade * (base * sl * .9 + vec3(.075, .062, .05) * pow(spec, 110.) * .85 + (uHair * 1.3 + .004) * pow(spec2, 14.) * (.4 + rnd));
+    sum += uLightColor[i] * face * shade * (base * sl * .9 + vec3(.075, .062, .05) * pow(spec, 110.) * (.85 + 1.5 * uSleek) + (uHair * 1.3 + .004) * pow(spec2, 14.) * (.4 + rnd));
   }
   return sum;
 }
 `;
 
-const SEGMENTS = 8;
-
-export function buildHair(roots: Roots, u: HairUniforms, lights: Lights): T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
+export function buildHair(roots: Roots, segments: number, u: HairUniforms, lights: Lights): T.Mesh<T.InstancedBufferGeometry, T.ShaderMaterial> {
   const g = new T.InstancedBufferGeometry(), side: number[] = [], index: number[] = [];
-  for (let i = 0; i <= SEGMENTS; i++) {
-    side.push(-1, i / SEGMENTS, 0, 1, i / SEGMENTS, 0);
-    if (i < SEGMENTS) { const a = i * 2; index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+  for (let i = 0; i <= segments; i++) {
+    side.push(-1, i / segments, 0, 1, i / segments, 0);
+    if (i < segments) { const a = i * 2; index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
   }
   g.setAttribute('position', new T.Float32BufferAttribute(side, 3));
   g.setIndex(index);
@@ -182,7 +191,7 @@ export function buildHair(roots: Roots, u: HairUniforms, lights: Lights): T.Mesh
         if (kind > .5) return mine;
         vec3 theirs = strand(lock, normalize(grow), kind, seed.z, L, s, cutK, herd, top);
         float pull = clamp(s / .55, 0., 1.);
-        return mix(mine, theirs, pull * pull * mix(.62, .60 * top, cutK));
+        return mix(mine, theirs, pull * pull * mix(.62, mix(.60, .86, uCurl) * top, cutK));
       }
       void main(){
         float kind = seed.y, top = topness(root), rnd = seed.x;
@@ -197,7 +206,7 @@ export function buildHair(roots: Roots, u: HairUniforms, lights: Lights): T.Mesh
         float wide = (kind > 1.5 ? .0048 : kind > .5 ? .0062 : .0085) * uWidth * (1. - .72 * pow(position.y, 3.)) * (.8 + .4 * rnd);
         wp.xyz += normalize(cross(vT, vView)) * position.x * wide * .5 * length(modelMatrix[0].xyz);
         float depth = clamp(L / .35, 0., 1.);
-        vShade = mix(1., mix(.30, 1., pow(position.y, .8)), depth * (kind > .5 ? .5 : 1.));
+        vShade = mix(1., mix(.30, 1., pow(position.y, .8)), depth * (kind > .5 ? .5 : 1.)) * (kind > 1.5 ? .55 : 1.);
         vRnd = rnd;
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
@@ -235,7 +244,7 @@ export function buildClippings(roots: Roots, every: number, u: HairUniforms, lig
       void main(){
         float kind = seed.y, top = topness(root), t0 = cutMoment(root, kind, seed.z, seed.w), age = (uCut - t0) * uSeconds;
         vec3 wild = vec3(n1(seed.x + .1), n1(seed.x + 1.7), n1(seed.w + 2.3)) * 2. - 1.;
-        float L = min(kind < .5 && top > .5 ? .30 : .42, (lengthBefore(root, kind) - lengthAfter(root, kind, seed.z)) * .01) * (.55 + .45 * seed.x);
+        float L = min(kind < .5 && top > .5 ? .30 : .42, max(0., lengthBefore(root, kind) - lengthAfter(root, kind, seed.z)) * .01) * (.55 + .45 * seed.x);
         float keep = lengthAfter(root, kind, seed.z) * .01;
         vec3 from = strand(root, grow, kind, seed.z, 1., keep + L * .5, 0., wild * .6, top);
         // Hair is light: it reaches a gentle top speed at once, and flutters.
@@ -273,14 +282,15 @@ export function skinMaterial(u: HairUniforms, pores: T.Texture): T.MeshPhysicalM
       .replace('#include <common>', `#include <common>\n${HAIR_GLSL}\nuniform vec3 uHair; varying vec4 vA, vB; varying vec3 vP;`)
       .replace('#include <color_fragment>', /* glsl */ `
         float flush = exp(-dot(vP - vec3(0., 7.78, 1.72), vP - vec3(0., 7.78, 1.72)) * 9.) + .6 * exp(-dot(vec3(abs(vP.x), vP.yz) - vec3(.48, 7.85, 1.3), vec3(abs(vP.x), vP.yz) - vec3(.48, 7.85, 1.3)) * 9.) + .7 * smoothstep(.76, .86, abs(vP.x)) * step(7.6, vP.y);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .22, .15), flush * .28);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.50, .17, .14), vB.y * .62);
+        float tone = min(1.15, dot(diffuseColor.rgb, vec3(1.17)));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .22, .15) * tone, flush * .28);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.50, .17, .14) * tone, vB.y * .62);
         float onHead = lengthAfter(vP, 0., vA.z), cutH = smoothstep(-.004, .004, uCut - cutMoment(vP, 0., vA.z, .5));
         float onChin = lengthAfter(vP, 1., 0.), cutB = smoothstep(-.004, .004, uCut - cutMoment(vP, 1., 0., .5));
         float shadeH = vA.y * mix(.9, .16 + .74 * smoothstep(0., 7., onHead), cutH);
         float shadeB = vA.w * mix(.72, .10 + .5 * smoothstep(0., 7., onChin), cutB);
         diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 1.6 + .012, max(shadeH, shadeB));
-        diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 2., vB.x * .5);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uHair * 1.2, vB.x * .5);
         diffuseColor.rgb *= mix(vec3(.42, .22, .18), vec3(1.), smoothstep(0., .85, vA.x));`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vA.x; reflectedLight.indirectSpecular *= vA.x * vA.x * (1. - .8 * max(shadeH, shadeB)); reflectedLight.directSpecular *= mix(.25, 1., vA.x) * (1. - .7 * max(shadeH, shadeB));');
   };

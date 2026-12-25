@@ -6,7 +6,6 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fetchBytes } from '../hair/head';
-import type { Style } from '../hair/model';
 import { chairApartAt, clipperApartAt, cutAt, doorAt, portraitAt } from '../story';
 import { buildChair } from './chair';
 import { Model, box, clamp, lerp, roomLight, smooth, v } from './kit';
@@ -15,7 +14,7 @@ import { buildRain } from './rain';
 import { type Mirror, buildGround, buildWallMirrors } from './reflections';
 import { HERO, MIRROR_X, STATIONS, buildShop, chairAt } from './shop';
 import { PORTRAIT_Y, TOOLS_Y, shoot } from './shots';
-import { type Sitter, seatSitter } from './sitter';
+import { type Look, type Sitter, seatSitter } from './sitter';
 import { surfaces } from './surfaces';
 import { buildClipper, buildComb, buildRazor, buildScissors } from './tools';
 
@@ -139,7 +138,13 @@ export class Film {
   }
 
   get strands(): number { return this.sitter.strands; }
-  setStyle(style: Style, color: string): void { this.sitter.style(style, color); }
+  setLook(look: Look): void { this.sitter.style(look); }
+  /** A picture of the last moment that was drawn. */
+  photo(): Promise<Blob> {
+    // The canvas is only readable in the same task that drew it.
+    this.composer.render(0);
+    return new Promise((done, fail) => this.canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('The browser made no picture'))), 'image/jpeg', 0.92));
+  }
 
   resize(): void {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
@@ -185,6 +190,7 @@ export class Film {
     if (inShop) this.shop.update(tau, doorAt(f));
     if (this.rain.mesh.visible) this.rain.update(tau, rate);
     if (seated) {
+      this.sitter.ease(dt);
       const turn = this.sitter.cut(cutAt(f), tau);
       this.chair.group.rotation.y = f >= 6 ? 0.5 + now.turn : turn;
       this.chair.explode(0);

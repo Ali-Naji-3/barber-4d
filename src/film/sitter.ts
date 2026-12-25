@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { fetchBytes, readHead, type HeadMesh } from '../hair/head';
 import { applyStyle, buildClippings, buildHair, hairUniforms, type HairUniforms, type Lights, plantRoots, skinMaterial } from '../hair/hair';
-import { PHASE, STROKES, stroke, type Style } from '../hair/model';
+import { FRESH, PHASE, STROKES, stroke, type Style } from '../hair/model';
 import { clamp, grain, lerp, smooth, span, tube, v } from './kit';
 import { strips } from './surfaces';
 import type { Clipper, Scissors } from './tools';
@@ -69,12 +69,16 @@ function toolPaths(head: HeadMesh): { sides: Spot[][]; beard: Spot[] } {
   return { sides: bins.map(solid), beard: solid(chin) };
 }
 
+export interface Look { readonly style: Style; readonly hair: string; readonly skin: string }
+
 export interface Sitter {
   readonly group: T.Group;
   readonly strands: number;
   /** Returns how far the chair has turned, in radians. */
   cut: (t: number, tau: number) => number;
-  style: (s: Style, color: string) => void;
+  style: (look: Look) => void;
+  /** Lets the hair and the skin move a little closer to the chosen look. */
+  ease: (dt: number) => void;
   /** Fewer hairs for reflections. */
   thin: (on: boolean) => void;
   showTools: (on: boolean) => void;
@@ -86,11 +90,13 @@ export async function seatSitter(small: boolean, lights: Lights, clipper: Clippe
   pores.repeat.set(2, 2);
   u.uWidth.value = small ? 1.5 : 1;
   const roots = plantRoots(head, small ? { scalp: 19000, beard: 5200, brow: 1500, lash: 200 } : { scalp: 46000, beard: 11000, brow: 2200, lash: 260 });
-  const skin = new T.Mesh(head.geometry, skinMaterial(u, pores)); skin.castShadow = skin.receiveShadow = true;
-  const hair = buildHair(roots, u, lights), falling = buildClippings(roots, small ? 5 : 4, u, lights, 13), paths = toolPaths(head);
+  const face = skinMaterial(u, pores), skin = new T.Mesh(head.geometry, face); skin.castShadow = skin.receiveShadow = true;
+  const hair = buildHair(roots, small ? 10 : 12, u, lights), falling = buildClippings(roots, small ? 5 : 4, u, lights, 13), paths = toolPaths(head);
   const tools = new T.Group(); tools.add(clipper.group, scissors.group, comb);
   group.add(skin, hair, falling, buildCape(), tools);
   const at = v(0, 0, 0), out = v(0, 0, 0), up = v(0, 0, 0), side = v(0, 0, 0), m = new T.Matrix4(), wide = u.uWidth.value;
+  let wanted = FRESH;
+  const hairColor = u.uHair.value.clone(), skinColor = face.color.clone();
 
   /** Puts a tool's working end at a point, with its body leaning away from the skin. */
   const hold = (tool: T.Object3D, tip: number, rise: T.Vector3, lift: number): void => {
@@ -138,7 +144,8 @@ export async function seatSitter(small: boolean, lights: Lights, clipper: Clippe
       const work = 1.25 + 3.78 * span(t, PHASE.sides[0], PHASE.sides[1]);
       return lerp(lerp(0.35, 0.72 - work, smooth(t, 0, 0.09)), 0.42 - Math.PI * 2, smooth(t, 0.63, 0.74)) + 0.5 * Math.sin(clamp(beard) * Math.PI * 2) * smooth(t, 0.88, 0.9);
     },
-    style: (s, color) => { applyStyle(u, s); u.uHair.value.set(color); },
+    style: (look) => { wanted = look.style; hairColor.set(look.hair); skinColor.set(look.skin); },
+    ease: (dt) => { const k = 1 - Math.exp(-dt * 7); applyStyle(u, wanted, k); u.uHair.value.lerp(hairColor, k); face.color.lerp(skinColor, k); },
     thin: (on) => { hair.geometry.instanceCount = on ? Math.floor(roots.count / 3) : roots.count; u.uWidth.value = on ? wide * 2 : wide; falling.visible = !on; },
     showTools: (on) => { tools.visible = on; },
   };
