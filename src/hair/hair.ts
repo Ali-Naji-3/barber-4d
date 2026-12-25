@@ -27,7 +27,9 @@ const enum Zone { Scalp = 1, Height = 2, Beard = 3, Brow = 4 }
 interface Roots { root: Float32Array; normal: Float32Array; seed: Float32Array; clump: Float32Array; count: number }
 
 /** Picks root points on the head, denser where the zone is stronger. */
-export function plantRoots(head: HeadMesh, wanted: Readonly<Record<'scalp' | 'beard' | 'brow' | 'lash', number>>): Roots {
+/** Calls `rest` every so often, so the page can draw in between. */
+export async function plantRoots(head: HeadMesh, wanted: Readonly<Record<'scalp' | 'beard' | 'brow' | 'lash', number>>, rest: () => Promise<void>): Promise<Roots> {
+  const SOME = 2500;
   const rnd = randomFrom(77), { geometry, zones } = head;
   const p = geometry.getAttribute('position'), n = geometry.getAttribute('normal'), index = geometry.getIndex();
   if (!index) throw new Error('The head mesh has no index');
@@ -51,6 +53,7 @@ export function plantRoots(head: HeadMesh, wanted: Readonly<Record<'scalp' | 'be
     const first = at, centres: number[] = [], grid = new Map<string, number[]>(), cell = kind === 0 ? 0.13 : 0.07;
     const key = (x: number, y: number, z: number): string => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`;
     for (let q = 0; q < many; q++, at++) {
+      if (q % SOME === SOME - 1) await rest();
       let lo = 0, w = [1, 0, 0];
       // Try again where the zone is weak, which softens the edge of the hairline.
       for (let tries = 0; tries < 6; tries++) {
@@ -80,6 +83,7 @@ export function plantRoots(head: HeadMesh, wanted: Readonly<Record<'scalp' | 'be
       const list = grid.get(k); if (list) list.push(i); else grid.set(k, [i]);
     }
     for (let i = first; i < at; i++) {
+      if (i % SOME === SOME - 1) await rest();
       const x = out.root[i * 3] ?? 0, y = out.root[i * 3 + 1] ?? 0, z = out.root[i * 3 + 2] ?? 0;
       let best = i, near = Infinity;
       for (let dx = -1; dx < 2; dx++) for (let dy = -1; dy < 2; dy++) for (let dz = -1; dz < 2; dz++) {
@@ -101,6 +105,7 @@ export function plantRoots(head: HeadMesh, wanted: Readonly<Record<'scalp' | 'be
   }
   // Mixed order, so that drawing only part of the list still covers the whole head.
   for (let i = count - 1; i > 0; i--) {
+    if (i % (SOME * 4) === 0) await rest();
     const j = Math.floor(rnd() * (i + 1));
     for (const [list, size] of [[out.root, 3], [out.normal, 3], [out.seed, 4], [out.clump, 3]] as const) {
       for (let k = 0; k < size; k++) { const t = list[i * size + k] ?? 0; list[i * size + k] = list[j * size + k] ?? 0; list[j * size + k] = t; }

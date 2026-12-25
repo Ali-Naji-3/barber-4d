@@ -9,8 +9,7 @@ const WEEKS = 8, GROW_SECONDS = 6;
 export interface StudioHooks {
   readonly onLook: (look: Look) => void;
   readonly tick: () => void;
-  /** Null when this browser can't show the film. */
-  readonly photo: (() => Promise<Blob>) | null;
+  readonly photo: () => Promise<Blob>;
 }
 
 /** A row of radio buttons. Returns a function that marks one without a click. */
@@ -107,10 +106,8 @@ export function createStudio(hooks: StudioHooks): (dt: number) => void {
     if (days.valueAsNumber >= WEEKS * 7) days.value = '0';
     growing = true; grow.textContent = 'وقّف';
   });
-  const { photo } = hooks;
-  save.hidden = photo === null;
-  if (photo) save.addEventListener('click', () => {
-    photo().then(keepPicture).catch((error: unknown) => { console.error(error); save.textContent = 'ما زبطت، جرّب كمان'; });
+  save.addEventListener('click', () => {
+    hooks.photo().then(keepPicture).catch((error: unknown) => { console.error(error); save.textContent = 'ما زبطت، جرّب كمان'; });
   });
   show();
   let at = 0;

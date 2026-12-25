@@ -73,7 +73,6 @@ export interface Look { readonly style: Style; readonly hair: string; readonly s
 
 export interface Sitter {
   readonly group: T.Group;
-  readonly strands: number;
   /** Returns how far the chair has turned, in radians. */
   cut: (t: number, tau: number) => number;
   style: (look: Look) => void;
@@ -84,16 +83,25 @@ export interface Sitter {
   showTools: (on: boolean) => void;
 }
 
-export function seatSitter(data: ArrayBuffer, small: boolean, lights: Lights, clipper: Clipper, scissors: Scissors, comb: T.Object3D): Sitter {
+const strands = (small: boolean) => (small ? { scalp: 19000, beard: 5200, brow: 1500, lash: 200 } : { scalp: 46000, beard: 11000, brow: 2200, lash: 260 });
+export const strandCount = (small: boolean): number => Object.values(strands(small)).reduce((sum, n) => sum + n, 0);
+
+/** Tens of thousands of hairs take a while to plant, so this stops for `rest` between the pieces. */
+export async function seatSitter(data: ArrayBuffer, small: boolean, lights: Lights, clipper: Clipper, scissors: Scissors, comb: T.Object3D, rest: () => Promise<void>): Promise<Sitter> {
   const head = readHead(data), group = new T.Group();
   const u: HairUniforms = hairUniforms(), pores = grain(256, 2600, [1, 3], 3);
   pores.repeat.set(2, 2);
   u.uWidth.value = small ? 1.5 : 1;
-  const roots = plantRoots(head, small ? { scalp: 19000, beard: 5200, brow: 1500, lash: 200 } : { scalp: 46000, beard: 11000, brow: 2200, lash: 260 });
+  const roots = await plantRoots(head, strands(small), rest);
+  await rest();
   const face = skinMaterial(u, pores), skin = new T.Mesh(head.geometry, face); skin.castShadow = skin.receiveShadow = true;
-  const hair = buildHair(roots, small ? 10 : 12, u, lights), falling = buildClippings(roots, small ? 5 : 4, u, lights, 13), paths = toolPaths(head);
+  const hair = buildHair(roots, small ? 10 : 12, u, lights), falling = buildClippings(roots, small ? 5 : 4, u, lights, 13);
+  await rest();
+  const cape = buildCape();
+  await rest();
+  const paths = toolPaths(head);
   const tools = new T.Group(); tools.add(clipper.group, scissors.group, comb);
-  group.add(skin, hair, falling, buildCape(), tools);
+  group.add(skin, hair, falling, cape, tools);
   const at = v(0, 0, 0), out = v(0, 0, 0), up = v(0, 0, 0), side = v(0, 0, 0), m = new T.Matrix4(), wide = u.uWidth.value;
   let wanted = FRESH;
   const hairColor = u.uHair.value.clone(), skinColor = face.color.clone();
@@ -106,7 +114,7 @@ export function seatSitter(data: ArrayBuffer, small: boolean, lights: Lights, cl
     tool.position.copy(at).addScaledVector(up, -tip).addScaledVector(out, lift);
   };
   return {
-    group, strands: roots.count,
+    group,
     cut: (t, tau) => {
       u.uCut.value = t;
       const s = stroke(t), beard = span(t, PHASE.beard[0], PHASE.beard[1]), top = span(t, PHASE.top[0], PHASE.top[1]);

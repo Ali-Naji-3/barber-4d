@@ -9,18 +9,25 @@ export const LEDS: ReadonlyArray<readonly [readonly [number, number, number], re
   ...[-1.1, -3.6, -6.4, -8.9].map((z) => [[3.27, 0.95, z], [3.27, 2.75, z], 0.7] as const),
   [[-2.35, 2.93, -0.6], [-2.35, 2.93, -9.4], 1.5], [[2.35, 2.93, -0.6], [2.35, 2.93, -9.4], 1.5],
 ];
-const vec = (p: readonly number[]): string => `vec3(${p.map((n) => n.toFixed(3)).join(', ')})`;
+/**
+ * The strips as uniforms. Written into the shader as constants, Windows unrolls the loop in every material,
+ * which is slow to build. It can't unroll a loop when it doesn't know where that ends.
+ */
+export const LED_UNIFORMS = {
+  uLedCount: { value: LEDS.length },
+  uLedFrom: { value: LEDS.map(([a, , power]) => new T.Vector4(...a, power)) },
+  uLedTo: { value: LEDS.map(([, b]) => new T.Vector3(...b)) },
+};
 /** Diffuse light from the strips at a point. Good to look at rather than exact: nearest point plus the angle the strip covers. */
 export const LED_GLSL = /* glsl */ `
+uniform int uLedCount; uniform vec4 uLedFrom[${LEDS.length}]; uniform vec3 uLedTo[${LEDS.length}];
 vec3 ledLight(vec3 p, vec3 n){
   if (p.y < -5. || p.z > 3.) return vec3(0.);
-  vec3 A[${LEDS.length}], B[${LEDS.length}]; float P[${LEDS.length}];
-  ${LEDS.map(([a, b, power], i) => `A[${i}] = ${vec(a)}; B[${i}] = ${vec(b)}; P[${i}] = ${power.toFixed(2)};`).join('\n  ')}
   float sum = 0.;
-  for (int i = 0; i < ${LEDS.length}; i++) {
-    vec3 ab = B[i] - A[i]; float len = length(ab); vec3 dir = ab / len; float t = dot(p - A[i], dir);
-    vec3 to = A[i] + dir * clamp(t, 0., len) - p; float d = max(length(to), .035), off = max(length(p - A[i] - dir * t), .035);
-    sum += P[i] * max(dot(n, to / d), 0.) * (atan((len - t) / off) + atan(t / off)) / (off * 3.2 + d * d * .55);
+  for (int i = 0; i < uLedCount; i++) {
+    vec3 A = uLedFrom[i].xyz, ab = uLedTo[i] - A; float len = length(ab); vec3 dir = ab / len; float t = dot(p - A, dir);
+    vec3 to = A + dir * clamp(t, 0., len) - p; float d = max(length(to), .035), off = max(length(p - A - dir * t), .035);
+    sum += uLedFrom[i].w * max(dot(n, to / d), 0.) * (atan((len - t) / off) + atan(t / off)) / (off * 3.2 + d * d * .55);
   }
   return vec3(1., .63, .30) * sum * .46;
 }`;
@@ -30,6 +37,7 @@ export function strips<M extends T.MeshStandardMaterial>(m: M): M {
   const before = m.onBeforeCompile.bind(m);
   m.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
+    Object.assign(shader.uniforms, LED_UNIFORMS);
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLedAt;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         vec4 ledAt = vec4(transformed, 1.);

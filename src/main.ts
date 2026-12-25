@@ -3,18 +3,20 @@ import '@fontsource/aref-ruqaa/latin-700.css';
 import '@fontsource-variable/readex-pro';
 import './style.css';
 import type { Film } from './film/film';
+import type { Look } from './film/sitter';
 import { CUTS } from './film/shots';
 import { SHOP } from './shop';
 import { CHAPTERS, SECONDS_PER_CHAPTER, timeStep } from './story';
 import { createClock } from './ui/clock';
 import { byId } from './ui/dom';
-import { type Gate, createGate } from './ui/gate';
+import { createGate } from './ui/gate';
 import { Scroll } from './ui/scroll';
 import { type Sound, createSound } from './ui/sound';
 import { createStudio } from './ui/studio';
 
+const gate = createGate();
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const canvas = byId('view', HTMLCanvasElement), veil = byId('veil', HTMLElement), body = document.body;
+const canvas = byId('view', HTMLCanvasElement), veil = byId('veil', HTMLElement), soon = byId('soon', HTMLElement), body = document.body;
 const sections = CHAPTERS.map((name) => {
   const found = document.querySelector<HTMLElement>(`[data-ch="${name}"]`);
   if (!found) throw new Error(`No section for chapter ${name}`);
@@ -32,29 +34,24 @@ function showDetails(): void {
   if (SHOP.instagram) add(`@${SHOP.instagram}`, `https://www.instagram.com/${SHOP.instagram}/`);
 }
 
-async function loadFilm(progress: (done: number) => void): Promise<Film | null> {
+/** No visitor waits longer than this for the opening screen. The poster stands in until the film is there. */
+const PATIENCE = 2500;
+const wait = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, Math.max(0, ms)); });
+
+async function openFilm(progress: (done: number) => void, sound: Sound): Promise<Film | null> {
   try {
     const { Film } = await import('./film/film');
-    progress(0.1);
-    return await Film.open(canvas, (done) => progress(0.1 + 0.9 * done));
+    // The music comes right behind the code, and joins in when it is ready.
+    sound.load().catch((error: unknown) => { console.error(error); });
+    progress(0.3);
+    return await Film.open(canvas, (done) => progress(0.3 + 0.7 * done));
   } catch (error) {
     console.error(error);
     return null;
   }
 }
 
-/** How long a finished film waits for the sound. On a bad connection the sound joins later. */
-const PATIENCE = 8000;
-async function loadAll(gate: Gate, sound: Sound): Promise<Film | null> {
-  const film = gate.part(70), audio = gate.part(24), text = gate.part(6);
-  const heard = sound.load().then(() => audio(1)).catch((error: unknown) => { console.error(error); });
-  const written = document.fonts.ready.then(() => text(1));
-  const seen = await loadFilm(film);
-  if (seen) await Promise.race([Promise.all([heard, written]), new Promise((done) => { setTimeout(done, PATIENCE); })]);
-  return seen;
-}
-
-async function start(gate: Gate): Promise<void> {
+async function start(): Promise<void> {
   showDetails();
   const toggle = byId('toggle', HTMLButtonElement);
   const scroll = new Scroll(sections, (playing) => {
@@ -65,10 +62,11 @@ async function start(gate: Gate): Promise<void> {
   const clock = createClock(scroll), sound = createSound(byId('sound', HTMLButtonElement));
   byId('play', HTMLButtonElement).addEventListener('click', () => { sound.start(); scroll.play(); });
 
-  const film = await loadAll(gate, sound);
-  if (!film) gate.fail('هالمتصفّح ما قدر يشغّل الـ3D. فيك تختار قصّتك وتبعتها عادي.');
-  if (film) byId('strands', HTMLElement).textContent = film.strands.toLocaleString('en-US');
-  const studio = createStudio({ onLook: (look) => film?.setLook(look), tick: () => sound.cue('tick'), photo: film ? () => film.photo() : null });
+  let film: Film | null = null, wanted: Look | null = null;
+  const studio = createStudio({
+    onLook: (next) => { wanted = next; film?.setLook(next); }, tick: () => sound.cue('tick'),
+    photo: () => (film ? film.photo() : Promise.reject(new Error('The film is not here yet'))),
+  });
   const resize = (): void => { scroll.measure(); film?.resize(); };
   addEventListener('resize', resize);
   new ResizeObserver(resize).observe(byId('top', HTMLElement));
@@ -108,7 +106,10 @@ async function start(gate: Gate): Promise<void> {
     clock(f, rate, dt); sound.update(f, rate);
     if (spin.from === null) { spin.at += spin.speed * dt; spin.speed *= Math.exp(-dt * 3); }
     const end = sections.at(-1)?.getBoundingClientRect();
-    if (!film || !end || end.bottom < 0) return;
+    // The poster is the first shot, so it can stand in for that one alone.
+    const here = film?.has(f) ?? false;
+    soon.hidden = here || f < 0.6; body.classList.toggle('early', !here && f >= 0.6);
+    if (!film || !here || !end || end.bottom < 0) return;
 
     const w = canvas.clientWidth, h = innerHeight, wide = w >= 900;
     const cap = captions[Math.min(captions.length - 1, Math.floor(f))], capTop = cap?.getBoundingClientRect().top ?? h;
@@ -120,16 +121,29 @@ async function start(gate: Gate): Promise<void> {
     look.x += (pointer.x - look.x) * follow; look.y += (pointer.y - look.y) * follow;
     veil.style.opacity = String(calm ? 0 : Math.max(0, ...CUTS.map((c) => 1 - Math.abs(f - c) / 0.035)));
     film.render({ f, dt, tau, rate, turn: spin.at }, frame, look);
+    body.classList.add('film');
   };
-  if (film) {
+  const seen = gate.part(70), read = gate.part(30);
+  const opening = openFilm(seen, sound).then((opened) => {
+    if (!opened) { gate.fail('هالمتصفّح ما قدر يشغّل الـ3D. فيك تختار قصّتك وتبعتها عادي.'); return; }
+    if (wanted) opened.setLook(wanted);
+    byId('strands', HTMLElement).textContent = opened.strands.toLocaleString('en-US');
+    opened.resize();
+    film = opened;
+    opened.loadRest().then(() => { byId('save', HTMLButtonElement).hidden = false; }).catch((error: unknown) => {
+      console.error(error);
+      soon.textContent = 'هالمشهد ما قدر ينزل. اعمل Reload وجرّب مرة تانية.';
+    });
+  });
+  await Promise.all([Promise.race([opening, wait(PATIENCE - performance.now())]), document.fonts.ready.then(() => read(1))]);
+  if (!body.classList.contains('flat')) {
     if (await gate.open()) sound.start(); else sound.stayQuiet();
     body.classList.add('ready');
   }
   requestAnimationFrame((t) => { last = t; loop(t); });
 }
 
-const gate = createGate();
-start(gate).catch((error: unknown) => {
+start().catch((error: unknown) => {
   console.error(error);
   gate.fail('صار في مشكلة بالتحميل. اعمل Reload وجرّب مرة تانية.');
 });

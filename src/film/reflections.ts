@@ -1,14 +1,14 @@
 import * as T from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { STATIONS } from './shop';
-import { LED_GLSL } from './surfaces';
+import { LED_GLSL, LED_UNIFORMS } from './surfaces';
 
 const VERTEX = /* glsl */ `
 uniform mat4 textureMatrix; varying vec4 vUvw; varying vec3 vWorld;
 void main(){ vUvw = textureMatrix * vec4(position, 1.); vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const uniforms = (): Record<string, T.IUniform<unknown>> => ({
   color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null },
-  uTime: { value: 0 }, uMode: { value: 0 }, uNested: { value: 0 }, uWarm: { value: 1 },
+  uTime: { value: 0 }, uMode: { value: 0 }, uNested: { value: 0 }, uWarm: { value: 1 }, ...LED_UNIFORMS,
 });
 
 /** One reflection never draws the inside of another: while one is busy the others show their base colour. */

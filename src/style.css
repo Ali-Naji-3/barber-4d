@@ -13,7 +13,15 @@ b { font-weight: 600; color: var(--amber); font-variant-numeric: tabular-nums; }
 
 .stage { position: fixed; inset: 0; height: 100lvh; }
 .stage canvas { width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 1.4s .1s; }
-.ready .stage canvas { opacity: 1; }
+.film .stage canvas { opacity: 1; }
+.stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: opacity .6s; }
+.stage canvas { position: relative; }
+.film .stage img { opacity: 0; transition-delay: 1.6s; }
+.early:not(.film) .stage img, .early.film .stage canvas { opacity: .16; transition: opacity .4s; }
+#soon { position: absolute; inset: 0 0 auto; height: 46svh; padding-top: 40px; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--soft); }
+#soon .mark { width: 84px; animation: neon 2.4s infinite; }
+@media (min-width: 900px) { #soon { inset-inline: auto 0; width: 60%; height: 100svh; } }
+.flat #soon { display: none; }
 .shade { position: absolute; inset: 0; opacity: .999; background: linear-gradient(to left, rgb(5 4 4 / .86) 0, rgb(5 4 4 / .62) 26%, transparent 54%), linear-gradient(to top, rgb(5 4 4 / .8), transparent 20%); }
 #veil { position: absolute; inset: 0; background: #000; opacity: 0; }
 body:not(.ready) { overflow: hidden; }
@@ -33,7 +41,7 @@ body:not(.ready) { overflow: hidden; }
 #quiet { min-height: 44px; padding: 4px 18px; background: none; border: 0; color: var(--soft); text-decoration: underline; text-underline-offset: 6px; text-decoration-color: var(--line); }
 #quiet:hover { color: var(--ink); }
 @keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
-.flat #loading { opacity: 1; visibility: visible; inset: 90px 24px auto; z-index: 3; padding: 0; background: none; color: var(--soft); }
+.flat #loading { opacity: 1; visibility: visible; inset: 78px 24px auto; z-index: 3; padding: 8px 16px; border-radius: 3px; background: rgb(5 4 4 / .82); color: var(--ink); }
 .mark { fill: #ffe9cc; filter: drop-shadow(0 0 3px #ff9a35) drop-shadow(0 0 14px #ff8a20); overflow: visible; }
 @keyframes neon { 0%, 18%, 22%, 62%, 100% { opacity: 1 } 20%, 64% { opacity: .35 } }
 

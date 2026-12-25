@@ -14,14 +14,15 @@ import { Model, box, clamp, lerp, roomLight, smooth, still, v } from './kit';
 import { buildPortrait } from './portrait';
 import { buildRain } from './rain';
 import { type Mirror, buildGround, buildWallMirrors } from './reflections';
-import { HERO, MIRROR_X, STATIONS, buildShop, chairAt } from './shop';
+import { HERO, MIRROR_X, STATIONS, type Shop, buildShop, chairAt } from './shop';
 import { PORTRAIT_Y, TOOLS_Y, shoot } from './shots';
-import { type Look, type Sitter, seatSitter } from './sitter';
-import { surfaces } from './surfaces';
+import { type Look, type Sitter, seatSitter, strandCount } from './sitter';
+import { type Surfaces, surfaces } from './surfaces';
 import { buildClipper, buildComb, buildRazor, buildScissors } from './tools';
 
 /** Where the picture's centre sits, in pixels, so captions never cover the subject. */
 export interface Frame { readonly x: number; readonly y: number }
+interface Pointer { readonly x: number; readonly y: number }
 export interface Moment { readonly f: number; readonly dt: number; readonly tau: number; readonly rate: number; readonly turn: number }
 
 const FINISH = {
@@ -55,12 +56,13 @@ export class Film {
   private readonly shop;
   private readonly chair;
   private readonly rain;
-  private readonly portrait;
-  private readonly clipper;
-  private readonly scissors;
-  private readonly razor;
-  private readonly comb;
-  private readonly bench = new T.Group();
+  // These arrive after the film has opened. See loadRest().
+  private bench: Bench | null = null;
+  private portrait: Portrait | null = null;
+  private sitter: Sitter | null = null;
+  private look: Look | null = null;
+  /** Shots still to be drawn once, out of sight, so their shapes are on the graphics card before anybody gets there. */
+  private readonly unseen: number[] = [];
   private readonly ground: Mirror;
   private readonly wall: Mirror;
   private readonly eye = v(0, 0, 0);
@@ -72,11 +74,9 @@ export class Film {
   /** Film time and turn of the chair that the shadows were last drawn for. */
   private shadowsAt = { f: -1, turn: 0 };
 
-  private constructor(private readonly canvas: HTMLCanvasElement, renderer: T.WebGLRenderer, parts: ReturnType<typeof setTheStage>, portrait: ReturnType<typeof buildPortrait>, private readonly sitter: Sitter, small: boolean) {
+  private constructor(private readonly canvas: HTMLCanvasElement, renderer: T.WebGLRenderer, private readonly surfaces: Surfaces, parts: Stage, private readonly small: boolean) {
     this.renderer = renderer;
     this.shop = parts.shop; this.chair = parts.chair; this.rain = parts.rain;
-    this.clipper = parts.show; this.scissors = parts.scissors; this.razor = parts.razor; this.comb = parts.comb;
-    this.portrait = portrait;
     this.studioEnv = this.scene.environment = roomLight(renderer);
     this.scene.background = new T.Color('#050404');
     const { scene } = this;
@@ -87,18 +87,13 @@ export class Film {
     scene.add(this.key, this.key.target, this.rim, this.rim.target, this.fill, ...this.points);
 
     // Reflections skip what would only cost time there.
-    const floorHooks = { before: () => { this.rain.mesh.visible = false; this.sitter.thin(true); }, after: () => { this.rain.mesh.visible = this.shop.street.visible; this.sitter.thin(false); } };
+    const floorHooks = { before: () => { this.rain.mesh.visible = false; this.sitter?.thin(true); }, after: () => { this.rain.mesh.visible = this.shop.street.visible; this.sitter?.thin(false); } };
     this.ground = buildGround(small ? 512 : 1024, floorHooks);
     this.wall = buildWallMirrors(this.shop.mirrors, MIRROR_X, small ? 640 : 1280, floorHooks);
 
-    sitter.group.scale.setScalar(0.1); sitter.group.position.set(0, 0.55, -0.12);
     const hero = this.chair.group;
     hero.position.copy(chairAt(HERO));
-    hero.add(sitter.group);
-    this.bench.add(this.clipper.group, this.scissors.group, this.razor, this.comb, parts.glow);
-    this.bench.position.y = TOOLS_Y;
-    portrait.mesh.position.set(0, PORTRAIT_Y, 0);
-    scene.add(this.shop.street, this.shop.room, this.rain.mesh, this.ground, this.wall, hero, ...parts.others, this.bench, portrait.mesh);
+    scene.add(this.shop.street, this.shop.room, this.rain.mesh, this.ground, this.wall, hero, ...parts.others);
 
     this.composer = new EffectComposer(renderer, new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 }));
     this.bloom = new UnrealBloomPass(new T.Vector2(1, 1), 0.26, 0.55, 1);
@@ -113,7 +108,7 @@ export class Film {
 
   /** Photographs the finished room once, so chrome, leather and marble reflect the shop they stand in. */
   private photographRoom(): T.Texture {
-    const { scene, renderer, shop, chair, ground, wall, bench, portrait, sitter, rain } = this, hidden = [chair.group, bench, portrait.mesh, rain.mesh, ground, wall, sitter.group];
+    const { scene, renderer, shop, chair, ground, wall, rain } = this, hidden = [chair.group, rain.mesh, ground, wall];
     shop.room.visible = shop.street.visible = true;
     for (const o of hidden) o.visible = false;
     this.light(2, true, false, false);
@@ -124,8 +119,8 @@ export class Film {
     return texture;
   }
 
+  /** Builds the shop and nothing else, which is all the first three chapters need. */
   static async open(canvas: HTMLCanvasElement, progress: (done: number) => void): Promise<Film> {
-    const files = Promise.all([fetchBytes(headUrl), fetchBytes(portraitUrl)]);
     const small = Math.min(screen.width, screen.height) < 700 || (navigator.hardwareConcurrency || 4) < 4;
     const renderer = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -133,47 +128,101 @@ export class Film {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = T.PCFShadowMap;
     renderer.shadowMap.autoUpdate = false;
-    const [head, strokes] = await files;
-    progress(0.3); await breath();
-    const parts = setTheStage(small);
-    progress(0.45); await breath();
-    const film = new Film(canvas, renderer, parts, buildPortrait(strokes), seatSitter(head, small, HAIR_LIGHT, parts.hand, parts.handScissors, parts.handComb), small);
-    progress(0.6); await breath();
-    await film.rehearse((done) => progress(0.6 + 0.4 * done));
+    const s = surfaces();
+    progress(0.1); await breath();
+    const chairs = setChairs(s);
+    progress(0.2); await breath();
+    const shop = buildShop(s, (list) => mergeGeometries(list));
+    progress(0.35); await breath();
+    const film = new Film(canvas, renderer, s, { ...chairs, shop, rain: buildRain(small ? 1500 : 3200) }, small);
+    await film.compile(film.scene);
+    progress(0.8); await breath();
+    film.shopEnv = film.photographRoom();
+    await film.drawn();
+    progress(0.9);
+    await film.matchDevice();
+    progress(1);
     return film;
   }
 
-  /** Does everything slow behind the opening screen, so no chapter stutters the first time it appears. */
-  private async rehearse(progress: (done: number) => void): Promise<void> {
-    const { renderer, scene, camera, canvas } = this;
-    // A program is built for the target it draws to, so ask for the one the film uses and not for the screen.
-    renderer.setRenderTarget(this.composer.renderTarget1);
-    const compiled = renderer.compileAsync(scene, camera);
-    renderer.setRenderTarget(null);
-    await compiled;
-    progress(0.4); await breath();
-    this.shopEnv = this.photographRoom();
-    // Drawing each scene once sends its shapes and pictures to the graphics card.
-    const shots = [0.3, 1.4, 2.5, 3.5, 4.3, 4.75, 4.95, 5.6, 6.5], frame = { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 };
-    const draw = (f: number): void => this.render({ f, dt: 0, tau: 0, rate: 0, turn: 0 }, frame, { x: 0, y: 0 });
-    for (const [i, f] of shots.entries()) { draw(f); progress(0.45 + (0.5 * (i + 1)) / shots.length); await breath(); }
-    // Then time a heavy one, so a slow device starts at a size it can keep up with.
-    const gl = renderer.getContext(), pixel = new Uint8Array(4);
-    let best = Infinity;
-    for (let i = 0; i < 3 && (i < 1 || best > 20); i++) {
-      const start = performance.now();
-      draw(1.4);
-      // Reading a pixel back waits for the graphics card to finish.
-      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-      best = Math.min(best, performance.now() - start);
-    }
-    if (best > 20) this.lowerQuality(best > 40 ? 0.5 : 0.25);
-    draw(0);
-    progress(1);
+  /** Brings in the rest while the visitor is already watching: the tools, the portrait and the man in the chair. */
+  async loadRest(): Promise<void> {
+    const files = Promise.all([fetchBytes(headUrl), fetchBytes(portraitUrl)]), { surfaces: s, small, scene } = this;
+    // Taking it slowly keeps the page smooth: one piece of work, then a frame.
+    await frame();
+    const bench = layBench(s);
+    await this.compile(bench.group);
+    scene.add(bench.group); this.bench = bench; this.unseen.push(3.5);
+
+    const [head, strokes] = await files;
+    await frame();
+    const portrait = buildPortrait(strokes);
+    portrait.mesh.position.set(0, PORTRAIT_Y, 0);
+    await this.compile(portrait.mesh);
+    scene.add(portrait.mesh); this.portrait = portrait; this.unseen.push(5.6);
+
+    await frame();
+    const sitter = await seatSitter(head, small, HAIR_LIGHT, buildClipper(s), buildScissors(s), buildComb(s), frame);
+    sitter.group.scale.setScalar(0.1); sitter.group.position.set(0, 0.55, -0.12);
+    if (this.look) sitter.style(this.look);
+    await this.compile(sitter.group);
+    this.chair.group.add(sitter.group); this.sitter = sitter; this.unseen.push(4.3, 4.75);
   }
 
-  get strands(): number { return this.sitter.strands; }
-  setLook(look: Look): void { this.sitter.style(look); }
+  /** Whether everything on screen at film position f has arrived. */
+  has(f: number): boolean { return f < 3 || (f < 4 ? this.bench : f >= 5 && f < 6 ? this.portrait : this.sitter) !== null; }
+
+  /** Builds the programs that something needs, without holding up the page. */
+  private async compile(what: T.Object3D): Promise<void> {
+    const { renderer, scene, camera } = this;
+    // A program is built for the target it draws to, so ask for the one the film uses and not for the screen.
+    renderer.setRenderTarget(this.composer.renderTarget1);
+    const compiled = renderer.compileAsync(what, camera, scene);
+    renderer.setRenderTarget(null);
+    await compiled;
+    // Where a browser can't build in the background, asking for the uniforms is what waits. So ask for one at a time.
+    for (const program of renderer.info.programs ?? []) {
+      if (this.built.has(program)) continue;
+      this.built.add(program);
+      const start = performance.now();
+      program.getUniforms();
+      if (performance.now() - start > 4) await breath();
+    }
+  }
+  private readonly built = new WeakSet<object>();
+
+  /** Waits for the graphics card to catch up, and leaves the page free in the meantime. */
+  private async drawn(): Promise<void> {
+    const gl = this.renderer.getContext();
+    if (!(gl instanceof WebGL2RenderingContext)) throw new Error('The film needs WebGL 2');
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    gl.flush();
+    for (;;) {
+      await breath();
+      const state = gl.clientWaitSync(fence, 0, 0);
+      if (state !== gl.TIMEOUT_EXPIRED) break;
+    }
+    gl.deleteSync(fence);
+  }
+
+  /** Times a heavy shot, so a slow device starts at a size it can keep up with. */
+  private async matchDevice(): Promise<void> {
+    const middle = { x: this.canvas.clientWidth / 2, y: this.canvas.clientHeight / 2 };
+    const time = async (f: number): Promise<number> => {
+      const start = performance.now();
+      this.draw({ f, dt: 0, tau: 0, rate: 0, turn: 0 }, middle, { x: 0, y: 0 });
+      await this.drawn();
+      return performance.now() - start;
+    };
+    // The first two also send the shop's shapes and pictures to the graphics card, so they don't count.
+    await time(0); await time(1.4);
+    const spent = await time(1.4);
+    if (spent > 24) this.lowerQuality(spent > 45 ? 0.5 : 0.25);
+  }
+
+  get strands(): number { return strandCount(this.small); }
+  setLook(look: Look): void { this.look = look; this.sitter?.style(look); }
   /** A picture of the last moment that was drawn. */
   photo(): Promise<Blob> {
     // The canvas is only readable in the same task that drew it.
@@ -194,9 +243,15 @@ export class Film {
     if (this.finish.uniforms.uAspect) this.finish.uniforms.uAspect.value = w / h;
   }
 
-  render(now: Moment, frame: Frame, look: { x: number; y: number }): void {
+  render(now: Moment, frame: Frame, look: Pointer): void {
+    // Drawn over at once by the real picture, so nobody sees it.
+    const next = this.unseen.shift();
+    if (next === undefined) this.watchSpeed(now.dt); else this.draw({ ...now, f: next, dt: 0 }, frame, look);
+    this.draw(now, frame, look);
+  }
+
+  private draw(now: Moment, frame: Frame, look: Pointer): void {
     const { f, dt, tau, rate } = now;
-    this.watchSpeed(dt);
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     const inShop = f < 3 || (f >= 4 && f < 5) || f >= 6, tools = f >= 3 && f < 4, portrait = f >= 5 && f < 6, seated = inShop && f >= 4;
 
@@ -217,15 +272,17 @@ export class Film {
 
     this.shop.room.visible = inShop; this.shop.street.visible = inShop && f < 4;
     this.wall.visible = inShop && f > 0.7; this.rain.mesh.visible = this.shop.street.visible && f < 1.9;
-    this.chair.group.visible = inShop; this.sitter.group.visible = seated;
-    this.bench.visible = tools; this.portrait.mesh.visible = portrait;
+    this.chair.group.visible = inShop;
+    if (this.sitter) this.sitter.group.visible = seated;
+    if (this.bench) this.bench.group.visible = tools;
+    if (this.portrait) this.portrait.mesh.visible = portrait;
     this.ground.position.y = tools ? TOOLS_Y - 0.62 : portrait ? PORTRAIT_Y - 1.27 : 0;
     this.ground.set('uMode', inShop ? 0 : 1); this.ground.set('uTime', tau);
     this.ground.on = !seated;
 
     if (inShop) this.shop.update(tau, doorAt(f));
     if (this.rain.mesh.visible) this.rain.update(tau, rate);
-    if (seated) {
+    if (seated && this.sitter) {
       this.sitter.ease(dt);
       const turn = this.sitter.cut(cutAt(f), tau);
       this.chair.group.rotation.y = f >= 6 ? 0.5 + now.turn : turn;
@@ -237,8 +294,8 @@ export class Film {
       this.chair.headrest.visible = true;
       this.chair.group.rotation.y = lerp(-Math.PI / 2, 1.15, smooth(f, 1.5, 2.1)) + 0.7 * smooth(f, 2.1, 3);
     }
-    if (tools) this.showTools(f, tau);
-    if (portrait) this.portrait.update(portraitAt(f), tau);
+    if (tools && this.bench) this.showTools(this.bench, f, tau);
+    if (portrait) this.portrait?.update(portraitAt(f), tau);
     this.light(f, inShop, seated, tools);
     // When time stands still so do the shadows, and drawing them again would only warm up the phone.
     const { shadowsAt } = this, turned = this.chair.group.rotation.y;
@@ -247,8 +304,8 @@ export class Film {
     this.composer.render(dt);
   }
 
-  private showTools(f: number, tau: number): void {
-    const t = f - 3, apart = clipperApartAt(f), { clipper, scissors, razor, comb } = this;
+  private showTools({ clipper, scissors, razor, comb }: Bench, f: number, tau: number): void {
+    const t = f - 3, apart = clipperApartAt(f);
     scissors.group.position.set(-1.95 - apart * 2, 0.55 + Math.sin(tau * 0.4) * 0.03, 0); scissors.group.rotation.set(0.1, 0.5 - t * 0.8, 0.35);
     scissors.open(0.06 + 0.2 * Math.abs(Math.sin(t * 38)));
     razor.position.set(-1.05 - apart * 2.4, 0.55 + Math.sin(tau * 0.4 + 1) * 0.03, -0.35); razor.rotation.set(0.15, 0.35 + t * 0.9, 0.25);
@@ -300,6 +357,8 @@ export class Film {
 const UP = v(0, 1, 0);
 /** Lets the page draw between two slow steps. */
 const breath = (): Promise<void> => new Promise((done) => { setTimeout(done); });
+/** Waits until a frame has been drawn. Stops while the page is in the background. */
+const frame = (): Promise<void> => new Promise((done) => { requestAnimationFrame(() => { setTimeout(done); }); });
 // A sharp highlight on chrome can pass what a half-float pixel can hold, and one such pixel turns the glow and the reflections black.
 T.ShaderChunk.opaque_fragment = `outgoingLight = min(outgoingLight, vec3(24.));\n${T.ShaderChunk.opaque_fragment}`;
 /** Hair has its own light model, so these copy the seated scene's lamps. */
@@ -309,8 +368,13 @@ const HAIR_LIGHT = {
   ambient: { value: new T.Color(0.09, 0.062, 0.042) },
 };
 
-function setTheStage(small: boolean) {
-  const s = surfaces(), chair = buildChair(s);
+type Chairs = ReturnType<typeof setChairs>;
+type Stage = Chairs & { readonly shop: Shop; readonly rain: ReturnType<typeof buildRain> };
+type Bench = ReturnType<typeof layBench>;
+type Portrait = ReturnType<typeof buildPortrait>;
+
+function setChairs(s: Surfaces) {
+  const chair = buildChair(s);
   // Nobody takes these three apart, so each is one mesh per material and not thirty small ones.
   const whole = still(chair.group);
   const others = STATIONS.flatMap((_, i) => {
@@ -318,11 +382,14 @@ function setTheStage(small: boolean) {
     const copy = whole.clone(); copy.position.copy(chairAt(i)); copy.rotation.y = -Math.PI / 2 + (i === 0 ? 0.35 : i === 2 ? -0.2 : 0.1);
     return [copy];
   });
-  const glow = new Model();
+  return { chair, others };
+}
+
+/** The tools on their own dark set. */
+function layBench(s: Surfaces) {
+  const clipper = buildClipper(s), scissors = buildScissors(s), razor = buildRazor(s), comb = buildComb(s), group = new T.Group(), glow = new Model();
   for (const x of [-3.4, -1.7, 1.7, 3.4]) glow.add(box(0.035, 3.2, 0.035, 0.01), s.strip, x, 1, -3.4);
-  return {
-    shop: buildShop(s, (list) => mergeGeometries(list)), chair, others, rain: buildRain(small ? 1500 : 3200),
-    show: buildClipper(s), hand: buildClipper(s), scissors: buildScissors(s), handScissors: buildScissors(s), razor: buildRazor(s), comb: buildComb(s), handComb: buildComb(s),
-    glow: glow.build(false, false),
-  };
+  group.add(clipper.group, scissors.group, razor, comb, glow.build(false, false));
+  group.position.y = TOOLS_Y;
+  return { group, clipper, scissors, razor, comb };
 }

@@ -16,7 +16,7 @@
 </head>
 <body>
 <a class="skip" href="#studio">روح دغري على قصّتك</a>
-<div class="stage"><canvas id="view" aria-hidden="true"></canvas><div class="shade"></div><div id="veil"></div></div>
+<div class="stage"><picture><source media="(max-aspect-ratio: 4/5)" srcset="/src/data/poster-tall.webp"><img id="poster" src="/src/data/poster-wide.webp" alt="" fetchpriority="high"></picture><canvas id="view" aria-hidden="true"></canvas><div class="shade"></div><div id="veil"></div><div id="soon" role="status" hidden><svg class="mark" viewBox="-60 -56 120 112" aria-hidden="true"><path d="%LOGO%"/></svg><span>لحظة، المشهد عم يجهز</span></div></div>
 <div id="loading">
   <div id="sign" role="progressbar" aria-label="عم نفتح المحل" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
     <svg class="mark" viewBox="-60 -56 120 112" aria-hidden="true"><path d="%LOGO%"/></svg>
@@ -104,7 +104,7 @@
           <textarea id="wish" rows="2" maxlength="300"></textarea>
         </div>
       </div>
-      <p class="go"><button type="button" class="btn line" id="save">احفظ الصورة</button><a class="btn" id="send" target="_blank" rel="noopener">ابعتها عالواتساب</a></p>
+      <p class="go"><button type="button" class="btn line" id="save" hidden>احفظ الصورة</button><a class="btn" id="send" target="_blank" rel="noopener">ابعتها عالواتساب</a></p>
     </div>
   </section>
 </main>
