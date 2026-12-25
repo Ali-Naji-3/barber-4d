@@ -16,7 +16,7 @@ import { buildRain } from './rain';
 import { type Mirror, buildGround, buildWallMirrors } from './reflections';
 import { HERO, MIRROR_X, STATIONS, type Shop, buildShop, chairAt } from './shop';
 import { PORTRAIT_Y, TOOLS_Y, shoot } from './shots';
-import { type Look, type Sitter, seatSitter, strandCount } from './sitter';
+import { type Look, type Sitter, seatSitter } from './sitter';
 import { type Surfaces, surfaces } from './surfaces';
 import { buildClipper, buildComb, buildRazor, buildScissors } from './tools';
 
@@ -221,7 +221,6 @@ export class Film {
     if (spent > 24) this.lowerQuality(spent > 45 ? 0.5 : 0.25);
   }
 
-  get strands(): number { return strandCount(this.small); }
   setLook(look: Look): void { this.look = look; this.sitter?.style(look); }
   /** A picture of the last moment that was drawn. */
   photo(): Promise<Blob> {

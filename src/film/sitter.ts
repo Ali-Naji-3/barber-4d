@@ -84,7 +84,6 @@ export interface Sitter {
 }
 
 const strands = (small: boolean) => (small ? { scalp: 19000, beard: 5200, brow: 1500, lash: 200 } : { scalp: 46000, beard: 11000, brow: 2200, lash: 260 });
-export const strandCount = (small: boolean): number => Object.values(strands(small)).reduce((sum, n) => sum + n, 0);
 
 /** Tens of thousands of hairs take a while to plant, so this stops for `rest` between the pieces. */
 export async function seatSitter(data: ArrayBuffer, small: boolean, lights: Lights, clipper: Clipper, scissors: Scissors, comb: T.Object3D, rest: () => Promise<void>): Promise<Sitter> {

@@ -127,7 +127,6 @@ async function start(): Promise<void> {
   const opening = openFilm(seen, sound).then((opened) => {
     if (!opened) { gate.fail('هالمتصفّح ما قدر يشغّل الـ3D. فيك تختار قصّتك وتبعتها عادي.'); return; }
     if (wanted) opened.setLook(wanted);
-    byId('strands', HTMLElement).textContent = opened.strands.toLocaleString('en-US');
     opened.resize();
     film = opened;
     opened.loadRest().then(() => { byId('save', HTMLButtonElement).hidden = false; }).catch((error: unknown) => {
