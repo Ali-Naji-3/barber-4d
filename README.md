@@ -1,0 +1,47 @@
+# أحمد الطازة: الوقت على إيدك
+
+A scroll film for a barber, set in his own shop. **Scrolling moves time.** Stop and the rain hangs in the air, scroll up and everything runs backwards.
+
+![The shop at night](docs/street.jpg)
+
+| | |
+|---|---|
+| ![Inside the shop](docs/shop.jpg) | ![The chair in pieces](docs/chair.jpg) |
+| ![The haircut](docs/cut.jpg) | ![Choosing a cut](docs/studio.jpg) |
+
+## What happens
+
+1. **The street.** The real shopfront in the rain. The lettering is traced from a photo of the sign.
+2. **The door**, then **the chair**, which comes apart and goes back together.
+3. **The tools.** A clipper opens up to its motor, battery and blades.
+4. **The cut.** 59,460 hairs (25,900 on phones), each shortened when the tool reaches it: twelve clipper strokes, then scissors, then the beard.
+5. **The barber.** The cut hair rises from the floor and draws his portrait from a real photo.
+6. **Your turn.** Pick a fade, length, beard and colour, turn the head, move eight weeks forward, and send the choice by WhatsApp.
+
+## How it works
+
+- **Everything is a function of film time.** Doors, chair, strands, falling hair and portrait take a position and return a pose, so playing backwards costs nothing. See [`src/story.ts`](src/story.ts).
+- **The haircut has one definition.** [`src/hair/model.ts`](src/hair/model.ts) holds the lengths, the order of the cut and hair growth. The vertex shader, the skin shading and the page all read from it.
+- **Light.** The LED strips light every surface as lines, not points ([`src/film/surfaces.ts`](src/film/surfaces.ts)). The finished room is photographed once at start-up, and chrome and leather reflect that picture.
+- **Mirrors and wet ground** are real reflections, rendered again each frame. One reflection never draws the inside of another.
+- **Slow devices** get fewer hairs and smaller reflections. The resolution drops if frames take too long.
+
+The shop, chair and tools are built in code. The portrait and the head are baked data files.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+```bash
+npm test
+npm run build
+```
+
+Name, address, hours, WhatsApp and Instagram live in [`src/shop.ts`](src/shop.ts). Empty fields stay off the page.
+
+## Credits
+
+The head that gets the haircut is a general model from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh (CC0). It is not a real person. Built with [three.js](https://threejs.org). Fonts: Aref Ruqaa and Readex Pro (OFL). Hair growth uses an average of 0.42 mm a day and differs from person to person.

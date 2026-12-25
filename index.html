@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أحمد الطازة | الوقت على إيدك</title>
+<meta name="description" content="فيلم 3D لصالون أحمد الطازة، والوقت فيه بيمشي مع الـscroll: بتوقّف، الشتي بيعلق بالهوا. جرّب قصّتك وشوف كيف بتصير بعد شهرين.">
+<meta property="og:title" content="أحمد الطازة | الوقت على إيدك">
+<meta property="og:description" content="صالون أحمد الطازة بالليل، والوقت بيمشي مع الـscroll. جرّب قصّتك وشوف كيف بتصير بعد شهرين.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#050404">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#studio">روح دغري على قصّتك</a>
+<div class="stage"><canvas id="view" aria-hidden="true"></canvas><div class="shade"></div><div id="veil"></div></div>
+<div id="loading" role="status"><svg class="mark" viewBox="-60 -56 120 112" aria-hidden="true"><path/></svg><span>عم نفتح المحل</span></div>
+
+<header>
+  <a class="brand" href="#top" aria-label="أول الصفحة"><svg class="mark" viewBox="-60 -56 120 112" aria-hidden="true"><path/></svg></a>
+  <div class="tools">
+    <button type="button" id="sound" aria-pressed="false"><span>صوت</span></button>
+    <a class="btn small" href="#studio">جرّب قصّتك</a>
+  </div>
+</header>
+
+<main id="top">
+  <section data-ch="street" style="--h:210vh"><div class="cap hero">
+    <h1>الوقت هون على إيدك</h1>
+    <p>انزل، الوقت بيمشي. وقّف، الشتي بيعلق بالهوا. اطلع لفوق، كل شي بيرجع لورا.</p>
+    <p class="go"><button type="button" class="btn" id="play">شغّل الفيلم</button><a class="btn line" href="#studio">جرّب قصّتك</a></p>
+  </div></section>
+  <section data-ch="door" style="--h:210vh"><div class="cap">
+    <h2>الباب مفتوح</h2>
+    <p>رخام أسود، خشب جوز، وأربع كراسي قدّام أربع مرايا. التاني ناطرك.</p>
+  </div></section>
+  <section data-ch="chair" style="--h:260vh"><div class="cap">
+    <h2>الكرسي، قطعة قطعة</h2>
+    <p>قاعدة كروم، مضخّة هيدروليك، وجلد مدروز. كمّل نزول، كل قطعة بترجع لمحلها.</p>
+  </div></section>
+  <section data-ch="tools" style="--h:320vh"><div class="cap">
+    <h2>العدّة من جوّا</h2>
+    <p>بقلب الماكينة موتور وبطّارية وكامة صغيرة بتحرّك الشفرة حوالي 100 مرة بالثانية. وقّف الوقت، بتشوفها.</p>
+  </div></section>
+  <section data-ch="cut" style="--h:460vh"><div class="cap">
+    <h2>كل شعرة لحالها</h2>
+    <p><b id="strands">آلاف</b> شعرة، وكل وحدة بتنقص لحظة ما توصلها الشفرة. 12 سحبة عالجوانب، بعدين المقص، بعدين اللحية.</p>
+  </div></section>
+  <section data-ch="portrait" style="--h:320vh"><div class="cap">
+    <h2>وهيدا أحمد الطازة</h2>
+    <p>الشعر اللي وقع رجع طلع عن الأرض: <b id="strokes">آلاف</b> خصلة بترسم الزلمة اللي بيحمل الماكينة.</p>
+  </div></section>
+  <section data-ch="studio" id="studio" style="--h:100vh">
+    <div id="grab" tabindex="0" role="application" aria-label="لفّ الراس: اسحب، أو استعمل سهم اليمين والشمال"></div>
+    <div class="cap room">
+      <h2>هلأ دورك</h2>
+      <p class="hint">لفّ الراس بإيدك.</p>
+      <div class="row"><label for="fade">الفيد</label><output for="fade"></output><input type="range" id="fade" min="0" max="1" step="0.01"></div>
+      <div class="row"><label for="topLen">الطول فوق</label><output for="topLen"></output><input type="range" id="topLen" min="15" max="90" step="1"></div>
+      <div class="row"><label for="beard">اللحية</label><output for="beard"></output><input type="range" id="beard" min="0" max="22" step="1"></div>
+      <fieldset><legend>اللون</legend><div id="swatches"></div></fieldset>
+      <div class="row time"><label for="days">الوقت</label><output for="days"></output><input type="range" id="days" min="0" max="56" step="any" value="0"></div>
+      <p id="note" role="status"></p>
+      <p class="go"><button type="button" class="btn line" id="grow">شغّل شهرين</button><a class="btn" id="send" target="_blank" rel="noopener">ابعتها عالواتساب</a></p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="details"></div>
+  <p>المحل والكرسي والعدّة مرسومين بالكود، وصورة الحلاق مرسومة من صورته الحقيقية. الراس اللي عم ينحلق مجسّم عام، مش شخص حقيقي. نموّ الشعر محسوب على معدّل 0.42 ملم باليوم، وبيختلف من شخص لشخص.</p>
+</footer>
+
+<div class="clock">
+  <button type="button" id="toggle" aria-label="شغّل الفيلم"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M8 5l11 7-11 7z"/><path class="off" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+  <svg class="dial" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><g id="hand"><path d="M20 20V8"/></g></svg>
+  <span id="pace"></span>
+  <ol id="marks"></ol>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
